@@ -6,7 +6,8 @@ stands. Lay the roads, house the settlers, build the chains that feed and
 clothe them, and raise a hamlet to a village, a town, and a city of
 burghers. Or watch it go bankrupt, revolt, or empty out.
 
-<p align="center"><a href="https://inkline.typeonce.games"><b>▶ Play Inkline Town in your browser</b></a> · free, nothing to install, saves stay on your device</p>
+<p align="center"><a href="https://inkline.typeonce.games"><b>▶ Play Inkline Town in your browser</b></a> · free, nothing to install, saves stay on your device<br>
+<sub><a href="https://typeonce.games/inkline-town">About the game</a> · <a href="https://typeonce.games">More games by Typeonce Games</a></sub></p>
 
 <a href="docs/media/inkline-town.mp4">
   <picture>
