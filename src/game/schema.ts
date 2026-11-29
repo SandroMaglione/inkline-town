@@ -11,7 +11,7 @@
  * Saved components and resources are constructed with a validator, so the
  * whole world snapshots to plain data and loads back checked.
  */
-import { Clock as SimulationClock, Descriptor, Entity, Schema } from "@typeonce/ritmo"
+import { Clock as SimulationClock, Descriptor, Entity, Schema, Snapshot } from "@typeonce/ritmo"
 import * as Random from "@typeonce/ritmo/Random"
 import { Schema as S } from "effect"
 import { codec } from "./codec.ts"
@@ -169,16 +169,27 @@ export const Figure = Descriptor.ConstructedComponent(codec(S.Struct({ role: S.L
  */
 export const Route = Descriptor.ConstructedComponent(codec(S.Struct({ cells: S.Array(cell), index: integer, step: integer })))("Town/Route")
 
+/**
+ * A handle to something on the grid, saved as its id: a whole number from 1,
+ * refined to a handle (never `S.declare`, whose JSON Schema is `{}` and would
+ * hide this field from the save-schema fingerprint).
+ */
+const tileHandle = integer.pipe(
+  S.check(S.isGreaterThanOrEqualTo(1)),
+  S.annotate({ description: "ritmo/Entity.Handle" }),
+  S.refine(Entity.isHandle(Root, Tile))
+)
+
 /** Carrying `count` of a good to a building, then walking back (still carrying it, if it could not be handed over). */
 export const Errand = Descriptor.ConstructedComponent(codec(S.Struct({
-  target: S.declare(Entity.isHandle(Root, Tile)),
+  target: tileHandle,
   good,
   count: integer,
   back: S.Boolean
 })))("Town/Errand")
 
 /** A firefighter running to a blaze, then walking back. */
-export const Rescue = Descriptor.ConstructedComponent(codec(S.Struct({ target: S.declare(Entity.isHandle(Root, Tile)), back: S.Boolean })))("Town/Rescue")
+export const Rescue = Descriptor.ConstructedComponent(codec(S.Struct({ target: tileHandle, back: S.Boolean })))("Town/Rescue")
 
 /** Wandering the roads serving homes, `left` cells more, then walking back with what is left in its basket. */
 export const Roam = Descriptor.ConstructedComponent(codec(S.Struct({ service, left: integer, basket: amounts, back: S.Boolean })))("Town/Roam")
@@ -465,3 +476,12 @@ export const Game = Schema.bind(
   }),
   Root
 )
+
+/**
+ * The saved shape's fingerprint, pinned (printed by `ritmo-devtools lint`):
+ * every `Game.Runtime.make` passes it as `saves`, so a change to a saved
+ * component or resource fails `pnpm lint:game` until it is migrated. The
+ * town's older saves are carried forward by the save file's own version
+ * (`platform/save.ts`), not by Ritmo migration steps, so there are none here.
+ */
+export const saves = Snapshot.migrations("32949c606b4b75b6")
