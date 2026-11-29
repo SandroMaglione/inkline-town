@@ -1,11 +1,13 @@
 import { Plane, Vector3 } from "@pixi/3d"
 import { OrbitCamera } from "@pixi/3d/extras"
+import { Keyboard } from "@typeonce/ritmo-browser"
 import { buildAsset, floorScale } from "../../render/pixi3d/assets/renderer.ts"
 import { inkAssets } from "../../render/pixi3d/assets/assets.ts"
 import { makePerson } from "../../render/pixi3d/assets/people.ts"
 import { testMap, districts } from "./map.ts"
 import { drawCounter } from "../../render/pixi3d/scene.ts"
 import { triangleCount } from "../../render/pixi3d/mesh/geometry.ts"
+import { keyRepeat } from "../../render/pixi3d/key-repeat.ts"
 import { labViewer } from "../viewer.ts"
 import "./style.css"
 
@@ -193,48 +195,35 @@ root.querySelector<HTMLButtonElement>("#turn-left")!.onclick = () => rotateBy(-4
 root.querySelector<HTMLButtonElement>("#turn-right")!.onclick = () => rotateBy(45)
 tilt.oninput = () => setTilt(Number(tilt.value))
 canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }))
-const onKeyDown = (event: KeyboardEvent) => {
-  if (event.target instanceof HTMLElement && event.target.closest("input,select,button,a")) return
+// The camera's keys, read once a frame (see `loop`): a key held repeats, as the browser's own repeat did.
+const keys = Keyboard.actions(window, {
+  panLeft: ["a", "ArrowLeft"],
+  panRight: ["d", "ArrowRight"],
+  panUp: ["w", "ArrowUp"],
+  panDown: ["s", "ArrowDown"],
+  turnLeft: ["q"],
+  turnRight: ["e"],
+  zoomIn: ["+", "="],
+  zoomOut: ["-"],
+  home: ["Home"]
+})
+const repeat = keyRepeat<"panLeft" | "panRight" | "panUp" | "panDown" | "turnLeft" | "turnRight" | "zoomIn" | "zoomOut" | "home">()
+const readKeys = (seconds: number) => {
+  const { actions } = keys.snapshot()
   const amount = 45 / camera.zoom
-  switch (event.key.toLowerCase()) {
-    case "a":
-    case "arrowleft":
-      panBy(-amount, 0)
-      break
-    case "d":
-    case "arrowright":
-      panBy(amount, 0)
-      break
-    case "w":
-    case "arrowup":
-      panBy(0, amount)
-      break
-    case "s":
-    case "arrowdown":
-      panBy(0, -amount)
-      break
-    case "q":
-      rotateBy(-15)
-      break
-    case "e":
-      rotateBy(15)
-      break
-    case "+":
-    case "=":
-      zoomBy(1.2)
-      break
-    case "-":
-      zoomBy(1 / 1.2)
-      break
-    case "home":
-      reset()
-      break
-    default:
-      return
-  }
-  event.preventDefault()
+  const moves = [
+    [repeat("panLeft", actions.panLeft, seconds), () => panBy(-amount, 0)],
+    [repeat("panRight", actions.panRight, seconds), () => panBy(amount, 0)],
+    [repeat("panUp", actions.panUp, seconds), () => panBy(0, amount)],
+    [repeat("panDown", actions.panDown, seconds), () => panBy(0, -amount)],
+    [repeat("turnLeft", actions.turnLeft, seconds), () => rotateBy(-15)],
+    [repeat("turnRight", actions.turnRight, seconds), () => rotateBy(15)],
+    [repeat("zoomIn", actions.zoomIn, seconds), () => zoomBy(1.2)],
+    [repeat("zoomOut", actions.zoomOut, seconds), () => zoomBy(1 / 1.2)],
+    [repeat("home", actions.home, seconds), () => reset()]
+  ] as const
+  for (const [times, move] of moves) for (let i = 0; i < times; i++) move()
 }
-window.addEventListener("keydown", onKeyDown)
 const ground = new Plane(new Vector3(0, 1, 0), 0)
 canvas.addEventListener("dblclick", (event) => {
   const rect = canvas.getBoundingClientRect()
@@ -251,8 +240,10 @@ let frameId = 0
 const loop = (now: number) => {
   frameId = requestAnimationFrame(loop)
   if (!previous) previous = now
-  if (moving) elapsed += Math.min(0.05, (now - previous) / 1000)
+  const seconds = (now - previous) / 1000
+  if (moving) elapsed += Math.min(0.05, seconds)
   previous = now
+  readKeys(seconds)
   controls.update()
   if (!moving && draws > 0) return
   for (const actor of actors) {
@@ -316,7 +307,7 @@ if (import.meta.hot)
     cancelAnimationFrame(frameId)
     controls.destroy()
     resizeObserver.disconnect()
-    window.removeEventListener("keydown", onKeyDown)
+    keys.dispose()
     map.dispose()
     effects.forEach((model) => model.dispose())
     actors.forEach((actor) => actor.frames.forEach((frame) => frame.dispose()))

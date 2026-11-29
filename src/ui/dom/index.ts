@@ -236,7 +236,7 @@ export const createDomUi = <Camera>(
   send({ type: "newTown", charter: defaultCharter((Date.now() & 0x7fffffff) >>> 0) })
   controls.setSpeed(1)
   controls.choose("select")
-  bindKeys(
+  const keys = bindKeys(
     ui,
     {
       escape: () => {
@@ -273,6 +273,7 @@ export const createDomUi = <Camera>(
 
   /** Copies the town's numbers and preview into the page, once a frame. */
   const syncPage = () => {
+    keys.frame()
     for (const message of town.toasts.splice(0)) toast.show(message)
     panel.sync()
     const s = town.stats

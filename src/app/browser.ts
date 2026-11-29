@@ -302,6 +302,8 @@ const start = async () => {
       return Result.success(undefined)
     },
     render: ({ elapsedSeconds }) => {
+      // The camera's keys first, so this frame draws where they moved it.
+      input?.frame(elapsedSeconds)
       clock.deltaSeconds = elapsedSeconds
       clock.elapsed += elapsedSeconds
       const viewed = runtime.tick(project)

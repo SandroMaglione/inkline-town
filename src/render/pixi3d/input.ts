@@ -1,5 +1,8 @@
+import { Keyboard } from "@typeonce/ritmo-browser"
+
 import type { Point } from "../../game/world/iso.ts"
 import type { Interaction, Shown } from "../../view/contracts.ts"
+import { keyRepeat } from "./key-repeat.ts"
 import type { GameScene } from "./scene.ts"
 
 /** Camera gestures and game gestures share the canvas, but a pan, orbit or
@@ -57,6 +60,19 @@ export class MapInput {
   private touch = false
   readonly controls: HTMLElement
   private abort = new AbortController()
+  /** The camera's keys: the arrows pan, Q and E turn, + and - zoom, Home recentres (read once a frame, see `frame`). */
+  private keys = Keyboard.actions(window, {
+    panLeft: ["ArrowLeft"],
+    panRight: ["ArrowRight"],
+    panUp: ["ArrowUp"],
+    panDown: ["ArrowDown"],
+    turnLeft: ["q"],
+    turnRight: ["e"],
+    home: ["Home"],
+    zoomIn: ["+", "="],
+    zoomOut: ["-"]
+  })
+  private repeat = keyRepeat<"panLeft" | "panRight" | "panUp" | "panDown" | "turnLeft" | "turnRight" | "home" | "zoomIn" | "zoomOut">()
   constructor(scene: GameScene, ui: Interaction, shown: Shown, host: MapHost) {
     this.scene = scene
     this.ui = ui
@@ -251,26 +267,6 @@ export class MapInput {
         })
     )
     document.body.append(this.controls)
-    window.addEventListener(
-      "keydown",
-      (e) => {
-        if (ui.founding || host.blocked()) return
-        if (e.target instanceof HTMLElement && e.target.closest("input,select,textarea,button,a,[contenteditable=true]")) return
-        const moves: Record<string, [number, number]> = { arrowleft: [40, 0], arrowright: [-40, 0], arrowup: [0, 40], arrowdown: [0, -40] }
-        const key = e.key.toLowerCase()
-        if (moves[key]) scene.pan(...moves[key]!)
-        else if (key === "q") scene.rotate(-Math.PI / 4)
-        else if (key === "e") scene.rotate(Math.PI / 4)
-        else if (key === "home") scene.resetCamera()
-        else if (key === "+" || key === "=") scene.zoomBy(1.25)
-        else if (key === "-") scene.zoomBy(0.8)
-        else return
-        e.preventDefault()
-        this.updatePointer()
-        this.sync()
-      },
-      { signal }
-    )
     this.sync()
   }
   private spread() {
@@ -382,7 +378,39 @@ export class MapInput {
     this.ui.pointerHit = null
     this.sync()
   }
+  /**
+   * Once a frame, `seconds` after the last: moves the camera for the keys
+   * pressed since, and again for each held long enough to repeat. While the
+   * town is being founded or a dialog is over the map, the keys are not the
+   * map's: they are read, and do nothing.
+   */
+  frame(seconds: number) {
+    const { actions } = this.keys.snapshot()
+    const scene = this.scene
+    const moves = [
+      [this.repeat("panLeft", actions.panLeft, seconds), () => scene.pan(40, 0)],
+      [this.repeat("panRight", actions.panRight, seconds), () => scene.pan(-40, 0)],
+      [this.repeat("panUp", actions.panUp, seconds), () => scene.pan(0, 40)],
+      [this.repeat("panDown", actions.panDown, seconds), () => scene.pan(0, -40)],
+      [this.repeat("turnLeft", actions.turnLeft, seconds), () => scene.rotate(-Math.PI / 4)],
+      [this.repeat("turnRight", actions.turnRight, seconds), () => scene.rotate(Math.PI / 4)],
+      [this.repeat("home", actions.home, seconds), () => scene.resetCamera()],
+      [this.repeat("zoomIn", actions.zoomIn, seconds), () => scene.zoomBy(1.25)],
+      [this.repeat("zoomOut", actions.zoomOut, seconds), () => scene.zoomBy(0.8)]
+    ] as const
+    if (this.ui.founding || this.host.blocked()) return
+    let moved = false
+    for (const [times, move] of moves)
+      for (let i = 0; i < times; i++) {
+        move()
+        moved = true
+      }
+    if (!moved) return
+    this.updatePointer()
+    this.sync()
+  }
   dispose() {
+    this.keys.dispose()
     this.abort.abort()
     this.controls.remove()
   }
