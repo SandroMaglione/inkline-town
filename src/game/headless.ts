@@ -25,6 +25,8 @@ export interface Snapshot {
   machines: Record<string, unknown>
   /** The next states queued for the next marker, by machine (Ritmo 0.23 saves them; a save from before has none). */
   nextStates?: Record<string, unknown>
+  /** The saved shape's fingerprint (`saves` in `schema.ts`): Ritmo 0.28 stamps it; a save from before has none. */
+  schema?: string
 }
 
 /** The edit queue of a town about to be founded: one edit founds it on the first step. */
