@@ -5,8 +5,8 @@ import { TileRead, useOf } from "../shared.ts"
 /**
  * What stands where on the land, for every system after it this step.
  * Tiles never move, so the grid is only rebuilt when one is laid or one of
- * those standing on it goes (a load spawns the whole world again, so it is
- * rebuilt then too).
+ * those standing on it goes (a load spawns the whole world again, and the
+ * despawn stream lags then, so it is rebuilt then too).
  */
 export const IndexGrid = Game.System(
   "Town/IndexGrid",
@@ -21,7 +21,8 @@ export const IndexGrid = Game.System(
   },
   ({ queries, despawned, resources }) => {
     const known = resources.grid.get().tiles
-    const changed = known === undefined || queries.laid.each().length > 0 || despawned.entities.all().some((id) => known.has(id))
+    // A lagged stream (a restore, or more despawns than it holds) may have missed one: rebuild.
+    const changed = known === undefined || despawned.entities.lagged() || queries.laid.each().length > 0 || despawned.entities.all().some((id) => known.has(id))
     if (!changed) return
     const grid = new GridBuilder(resources.land.get().mask)
     const tiles = new Set<number>()
