@@ -10,10 +10,10 @@ import { commands, mapViews, type Command, type MapViewId } from "../../view/too
 import type { Controls } from "./controls.ts"
 
 /**
- * `sheet.escape`: Esc closes the sheet or card open over the map, if any (`true`: that was all Esc did);
+ * `sheet.escape`: Esc puts away the card open over the map, if any (`true`: that was all Esc did);
  * `sheet.blocked`: the keys are not the map's now. Keys typed in a field (the sign-up's address, a share
- * link), and Enter and Space on a button reached by Tab, are the page's (`Keyboard.actions` leaves them):
- * none of them reaches the town. The keys are read once a frame (`frame`, from the page's `syncPage`).
+ * link), Enter and Space on a button reached by Tab, and every key while a modal sheet is open (`modal` in
+ * kit/dom.ts: it answers its own Esc) are the page's (`Keyboard.actions` leaves them): none of them reaches the town. The keys are read once a frame (`frame`, from the page's `syncPage`).
  */
 export const bindKeys = (
   ui: Interaction,

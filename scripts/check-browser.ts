@@ -232,6 +232,60 @@ try {
   await visitor.screenshot({path:`${output}/shared-visitor.png`})
   await visitor.close()
   facts.sharedLink=url
+  // A sheet over the map is modal (`modal` in kit/dom.ts): while it is open the keys are the page's, so after a click on
+  // its text the arrows, Home and Space scroll it, and Esc is its own; closed, they are the game's again.
+  const short=await browser.newPage({viewport:{width:760,height:420},deviceScaleFactor:1,locale:"en-US"})
+  short.on("pageerror",e=>errors.push(`short: ${e.message}`))
+  // In front, so its frames run (the game reads its keys once a frame).
+  await short.bringToFront()
+  await short.goto(process.env.GAME_BASE_URL??"http://127.0.0.1:5232")
+  await short.waitForFunction(()=>window.town)
+  const scrolled=async(sheet:string,text:string)=>{
+    const top=()=>short.locator(sheet).evaluate(e=>e.scrollTop)
+    assert.ok(await short.locator(sheet).evaluate(e=>e.scrollHeight>e.clientHeight),`${sheet} overflows at 760×420`)
+    await short.locator(text).first().click()
+    const moved:Record<string,boolean>={}
+    for (const [key,from] of [["ArrowDown",0],[" ",0],["ArrowUp",Infinity],["Home",Infinity]] as const) {
+      await short.locator(sheet).evaluate((e,f)=>{e.scrollTop=Math.min(f,e.scrollHeight)},from)
+      const start=await top()
+      await short.keyboard.press(key)
+      await short.waitForTimeout(400)
+      moved[key]=(await top())!==start
+    }
+    assert.deepEqual(moved,{ArrowDown:true," ":true,ArrowUp:true,Home:true},`${sheet} scrolls by keyboard`)
+  }
+  await scrolled(".dialog.open .sheet",".dialog.open .sheet h2")
+  await short.locator(".dialog.open .language-button").click()
+  await short.locator(".language-menu.open").waitFor({state:"visible"})
+  await short.keyboard.press("Escape")
+  await short.locator(".language-menu.open").waitFor({state:"detached"})
+  await short.getByRole("button",{name:"small",exact:true}).click()
+  await short.getByRole("button",{name:"Start new",exact:true}).click()
+  await short.waitForFunction(()=>!window.town.interaction.founding)
+  await short.locator(".toolbar button").filter({hasText:/^road/}).click()
+  await short.locator(".toolbar .more").click()
+  await short.getByRole("button",{name:"share",exact:true}).click()
+  await short.locator(".dialog.share img.card-preview").waitFor({state:"visible"})
+  await scrolled(".dialog.share.open .sheet",".dialog.share.open .sheet h2")
+  await short.keyboard.press("Escape")
+  await short.locator(".dialog.share.open").waitFor({state:"detached"})
+  assert.equal(await short.evaluate(()=>window.town.interaction.tool),"road","Esc closed the share sheet and nothing else")
+  await short.locator(".toolbar button").filter({hasText:/^select/}).click()
+  await short.locator(".toolbar .more").click()
+  await short.getByRole("button",{name:"new town",exact:true}).click()
+  await short.getByRole("button",{name:"Choose new land without saving",exact:true}).waitFor({state:"visible"})
+  await short.keyboard.press("Escape")
+  await short.locator(".dialog.open").waitFor({state:"detached"})
+  assert.equal(await short.evaluate(()=>window.town.interaction.speed),1,"Esc keeps playing")
+  const camera=await short.evaluate(()=>JSON.stringify(window.town.view.view()))
+  // Until the browser moves focus off the closed sheet's button, a key there is still the sheet's (as on Ritmo 0.23).
+  await short.waitForFunction(()=>document.activeElement?.closest(".dialog")==null)
+  await short.keyboard.press("ArrowLeft")
+  await short.waitForFunction(c=>JSON.stringify(window.town.view.view())!==c,camera)
+  await short.keyboard.press(" ")
+  await short.waitForFunction(()=>window.town.interaction.speed===0)
+  await short.close()
+  facts.modalSheetsKeepTheirKeys=true
   assert.deepEqual(errors,[])
   await writeFile(`${output}/results.json`,JSON.stringify(facts,null,2))
   console.log(JSON.stringify(facts,null,2))

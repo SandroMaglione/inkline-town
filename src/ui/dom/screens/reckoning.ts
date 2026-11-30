@@ -12,13 +12,13 @@ import type { Interaction, Stats } from "../../../view/contracts.ts"
 import type { Controls } from "../controls.ts"
 import { createCreditLine } from "../brand/credit.ts"
 import { createSignup, signupMemory } from "../brand/signup.ts"
-import { el } from "../kit/dom.ts"
+import { el, modal, sheet } from "../kit/dom.ts"
 import { clockText, markup, signed } from "../kit/text.ts"
 import { verdictOf } from "./share-card.ts"
 
 export const createReckoning = (t: Catalog, ui: Interaction, stats: () => Stats | null, send: (edit: Edit) => void, controls: Pick<Controls, "openCharter" | "openShare">) => {
   const said = t.page.reckoning
-  const reckoning = el("div", "dialog")
+  const reckoning = modal(el("div", "dialog"))
   const result = el("button", "result", "")
   result.onclick = () => showReckoning(true)
   /** Lines of residents, coins, and approval over the term, on the term's own time axis. */
@@ -71,7 +71,7 @@ export const createReckoning = (t: Catalog, ui: Interaction, stats: () => Stats 
     reckoned = id
     const title = s.fate.state === "lost" ? s.fate.ended : said.title(s.fate.term, said.verdict[verdictOf(s)])
     reckoning.replaceChildren()
-    const card = el("div", "sheet wide")
+    const card = sheet("wide")
     card.append(el("h2", "", title), el("p", "sub", s.fate.reason))
     const facts = el("div", "facts")
     const fact = (label: string, value: string) => {

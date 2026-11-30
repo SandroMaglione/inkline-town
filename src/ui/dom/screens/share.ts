@@ -8,7 +8,7 @@ import { handheld, offerLink, offerPicture, ShareError, upload } from "../../../
 import { PICTURE_HEIGHT, PICTURE_QUALITY, PICTURE_WIDTH } from "../../../platform/share/format.ts"
 import type { Stats } from "../../../view/contracts.ts"
 import type { Controls } from "../controls.ts"
-import { el } from "../kit/dom.ts"
+import { el, modal, sheet as sheetOf } from "../kit/dom.ts"
 import { iconEl } from "../kit/icons.ts"
 import { blobOf, cardFacts, drawCard, metaOf, scaled } from "./share-card.ts"
 
@@ -28,8 +28,8 @@ export const createShare = <Camera>(
   controls: Pick<Controls, "setSpeed" | "toast">
 ) => {
   const said = t.page.share
-  const shareBox = el("div", "dialog share")
   let shareSpeed = 1
+  const shareBox = modal(el("div", "dialog share"), () => closeShare())
   const closeShare = () => {
     if (!shareBox.classList.contains("open")) return
     shareBox.classList.remove("open")
@@ -56,7 +56,7 @@ export const createShare = <Camera>(
     const name = `inkline-town-${s.fate.state === "playing" ? `year-${s.season.year}` : `term-${s.fate.term}`}.png`
     const caption = `${metaOf(facts).title} · ${metaOf(facts).description}`
     shareBox.replaceChildren()
-    const sheet = el("div", "sheet")
+    const sheet = sheetOf()
     sheet.append(el("h2", "", said.title))
     const preview = document.createElement("img")
     preview.className = "card-preview"

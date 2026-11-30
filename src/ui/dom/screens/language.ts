@@ -66,6 +66,12 @@ export const createLanguage = (t: Catalog, choose: (locale: Locale) => string | 
     menu.style.left = `${Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - menu.offsetWidth))}px`
     menu.querySelector<HTMLButtonElement>("button.on")?.focus()
   }
+  // Esc in the menu puts it away (inside a modal sheet, such as the founding screen's, the page's keys are not the game's).
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !opener) return
+    event.preventDefault()
+    close()
+  })
   // A press anywhere but the menu and its button puts it away; the button's own press is its to answer.
   document.addEventListener("pointerdown", (event) => {
     if (!opener || !(event.target instanceof Node) || menu.contains(event.target) || opener.contains(event.target)) return

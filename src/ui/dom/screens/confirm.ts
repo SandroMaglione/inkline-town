@@ -1,7 +1,7 @@
 /** Asks before something that replaces the town: save first, go ahead, or stay. The town waits while it asks. */
 import type { Catalog } from "../../../i18n/index.ts"
 import type { Controls, LeaveAsk } from "../controls.ts"
-import { el } from "../kit/dom.ts"
+import { el, modal, sheet } from "../kit/dom.ts"
 
 export const createConfirm = (
   t: Catalog,
@@ -9,12 +9,13 @@ export const createConfirm = (
   speed: () => number,
   controls: Pick<Controls, "setSpeed" | "toast">
 ) => {
-  const box = el("div", "dialog")
+  // Esc: keep playing.
+  const box = modal(el("div", "dialog"), () => box.querySelector<HTMLButtonElement>(".primary")?.click())
   const ask = (asked: LeaveAsk, run: () => void) => {
     const wasSpeed = speed()
     controls.setSpeed(0)
     box.replaceChildren()
-    const card = el("div", "sheet narrow")
+    const card = sheet("narrow")
     card.append(el("h2", "", asked.title), el("p", "sub", asked.text))
     const actions = el("div", "actions")
     const close = (resume: boolean) => {
@@ -44,8 +45,6 @@ export const createConfirm = (
   return {
     element: box,
     ask,
-    open: () => box.classList.contains("open"),
-    /** Esc: keep playing. */
-    dismiss: () => box.querySelector<HTMLButtonElement>(".primary")?.click()
+    open: () => box.classList.contains("open")
   }
 }

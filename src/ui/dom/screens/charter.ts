@@ -12,7 +12,7 @@ import type { Interaction } from "../../../view/contracts.ts"
 import type { IconName } from "../../../view/icons.ts"
 import type { Controls } from "../controls.ts"
 import { createCreditLine } from "../brand/credit.ts"
-import { el, escapeHtml, setHtml } from "../kit/dom.ts"
+import { el, escapeHtml, modal, setHtml, sheet } from "../kit/dom.ts"
 import { icon } from "../kit/icons.ts"
 import { section } from "../kit/section.ts"
 import { ago, compose } from "../kit/text.ts"
@@ -36,7 +36,7 @@ export const createCharter = (
   controls: Pick<Controls, "toast" | "showReckoning" | "choose" | "setSpeed">
 ) => {
   const said = t.page.charter
-  const dialog = el("div", "dialog")
+  const dialog = modal(el("div", "dialog"))
   const choice: { -readonly [K in keyof CharterValue]: CharterValue[K] } = defaultCharter((Date.now() & 0x7fffffff) >>> 0)
   /** The land a charter would found, drawn small: a dot a cell. */
   const drawLand = (canvas: HTMLCanvasElement) => {
@@ -70,7 +70,7 @@ export const createCharter = (
   const openCharter = (cancellable: boolean) => {
     ui.founding = true
     dialog.replaceChildren()
-    const card = el("div", "sheet wide")
+    const card = sheet("wide")
     const title = el("h2", "title", "Inkline Town ")
     const by = el("small", "by", `${said.by} `)
     const author = el("a", "", "Sandro Maglione") as HTMLAnchorElement
