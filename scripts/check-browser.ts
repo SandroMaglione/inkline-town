@@ -131,8 +131,9 @@ try {
   await page.getByRole("button",{name:"Load without saving",exact:true}).click()
   await page.waitForFunction(()=>window.town.shown.town.stats!.settlers>100)
   // The guide puts away what the bot's town has already done (as edits, kept on the next frame without a step of time); the rest loads exactly as saved.
-  // A save written before Ritmo 0.23 has no `nextStates`; it loads with none queued.
-  const withoutGuide=(w:Snapshot)=>({...w,nextStates:w.nextStates??{},resources:{...w.resources,"Town/Guide":null}})
+  // A save written before Ritmo 0.23 has no `nextStates`; it loads with none queued. One written before Ritmo 0.28 has no
+  // `schema` stamp, which the loaded world has: a format stamp (`saves` in schema.ts), left out with the guide.
+  const withoutGuide=({schema:_,...w}:Snapshot)=>({...w,nextStates:w.nextStates??{},resources:{...w.resources,"Town/Guide":null}})
   await page.waitForFunction(()=>window.town.snapshot().resources["Town/Guide"].done.length>0)
   const loaded=await snapshot()
   assert.deepEqual(withoutGuide(loaded),withoutGuide(grown.world))
