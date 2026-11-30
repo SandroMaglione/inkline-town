@@ -10,7 +10,11 @@
     "ritmo/handle-runtime-result": "error",
     "ritmo/prefix-descriptor-and-system-names": "error",
     "ritmo/no-state-spread": "error",
-    "ritmo/no-kept-query-values": "error"
+    "ritmo/no-kept-query-values": "error",
+    "ritmo/no-duplicate-name": "error",
+    "ritmo/no-runtime-call-in-system": "error",
+    "ritmo/no-object-values-on-input-snapshot": "error",
+    "ritmo/use-keyboard-for-game-keys": "error"
   },
   "overrides": [
     {
@@ -23,6 +27,11 @@
         "ritmo/no-infinity-in-simulation-data": "error",
         "ritmo/no-float-timers": "error",
         "ritmo/no-brand-cast": "error",
+        "ritmo/no-locale-in-simulation": "error",
+        "ritmo/no-module-state-in-simulation": "error",
+        "ritmo/no-mutate-after-write": "error",
+        "ritmo/no-rows-in-system": "error",
+        "ritmo/check-stream-lagged": "error",
         "no-restricted-imports": ["error", {"patterns": [{"regex": "^(\\.\\./)+(view|ui|render|platform|app|labs|i18n)/", "message": "The simulation imports only itself, and knows no language: it says what happened as data (game/said.ts), and hands the page and the renderer what they need through edits, events, and the view."}]}]
       }
     },

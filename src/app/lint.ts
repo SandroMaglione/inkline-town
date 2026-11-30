@@ -14,7 +14,7 @@ import type { CharterValue } from "../game/content/index.ts"
 import { founding } from "../game/headless.ts"
 import { resolveRules } from "../game/rules/config.ts"
 import { blankResources, simulate } from "../game/schedule.ts"
-import { Edits, Game, Rules } from "../game/schema.ts"
+import { Edits, Game, Rules, saves } from "../game/schema.ts"
 
 const lintCharter: CharterValue = { size: "small", term: 45, land: "fair", seed: 7 }
 
@@ -23,6 +23,7 @@ export const lintTarget = async () => {
   const made = Game.Runtime.make({
     services: Game.Runtime.services(Game.Runtime.service(Edits, founding(lintCharter)), Game.Runtime.service(Rules, resolveRules())),
     resources: blankResources(),
+    saves,
     debug: { hostClock: HostClock.test() }
   })
   if (!made.ok) throw new Error(`The town could not start: ${JSON.stringify(made.error)}`)

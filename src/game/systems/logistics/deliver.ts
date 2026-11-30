@@ -53,7 +53,7 @@ export const Deliver = Game.System(
         commands.despawn(entity)
         continue
       }
-      const target = queries.targets.getHandle(errand.target)
+      const target = queries.targets.get(errand.target)
       if (!target.ok) {
         // Nowhere to take it: carry it home.
         data.route.set(entity, turnAround(route))

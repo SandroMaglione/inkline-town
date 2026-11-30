@@ -25,7 +25,7 @@ export const Douse = Game.System(
         commands.despawn(entity)
         continue
       }
-      const target = queries.burning.getHandle(rescue.target)
+      const target = queries.burning.get(rescue.target)
       if (target.ok) {
         const burning = queries.burning.data
         const b = burning.burning.get(target.value)

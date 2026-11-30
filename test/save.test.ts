@@ -122,14 +122,15 @@ test("a world that cannot be saved says so, and writes nothing", () => {
 /**
  * A snapshot's world, keys sorted, without its format and game versions: what plays.
  * Ritmo 0.23 saves the next states queued for the next marker (`nextStates`); with none
- * queued it is `{}`, which the world played on 0.9 had no field for.
+ * queued it is `{}`, which the world played on 0.9 had no field for. Ritmo 0.28 stamps the
+ * saved shape's fingerprint (`schema`, see `saves` in `schema.ts`): a format stamp, not play.
  */
 const fingerprint = (world: object) => {
   const canonical = (value: unknown): unknown =>
     Array.isArray(value) ? value.map(canonical)
     : value !== null && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical((value as Record<string, unknown>)[k])]))
     : value
-  const { version: _, gameVersion: __, ...rest } = world as { version: unknown; gameVersion: unknown; nextStates?: object }
+  const { version: _, gameVersion: __, schema: ___, ...rest } = world as { version: unknown; gameVersion: unknown; schema?: unknown; nextStates?: object }
   if (rest.nextStates !== undefined && Object.keys(rest.nextStates).length === 0) delete rest.nextStates
   return createHash("sha1").update(JSON.stringify(canonical(rest))).digest("hex")
 }
@@ -146,6 +147,31 @@ test("a save the game wrote on Ritmo 0.9 (save version 10, snapshot format 2) lo
   assert.equal(loaded._tag, "Success")
   town.run(30)
   assert.equal(fingerprint(town.snapshot()), "bd9a2f95783ad2c612e639ab228eebf4d3367bcb")
+})
+
+test("a save the game wrote on Ritmo 0.23 (save version 12, snapshot format 3) loads as it was saved and plays on as it did", () => {
+  // Written by the game on Ritmo 0.23.0 through `save("manual")`: the sensible bot's small, fair town (seed 1000) at
+  // minute 20, with one home's fire risk set just below the top so a fire broke out, saved two seconds later, with a
+  // firefighter running to it (`Town/Rescue`), carriers on errands (`Town/Errand`), both holding a saved handle, and
+  // market walkers out. The fingerprints are that town as 0.23 had it at the save and 30 s later. It carries no
+  // `schema` stamp (0.28 writes one), so the pinned `Snapshot.migrations` fingerprint does not apply to it.
+  const text = readFileSync(new URL("./fixtures/save-v12-ritmo-0.23.json", import.meta.url), "utf8")
+  const file = JSON.parse(text)
+  assert.equal(file.version, 12)
+  assert.equal(file.world.version, 3)
+  assert.equal("schema" in file.world, false)
+  for (const name of ["Town/Rescue", "Town/Burning", "Town/Errand", "Town/Roam"]) {
+    assert(file.world.entities.some((e: { components: Record<string, unknown> }) => name in e.components), `the save holds no ${name}`)
+  }
+  const { town } = setup()
+  const loaded = Effect.runSync(Effect.result(loadText(text).pipe(Effect.provideService(World, worldOf(town)))))
+  assert.equal(loaded._tag, "Success")
+  const { schema, ...world } = town.snapshot()
+  assert.equal(typeof schema, "string", "a save written now carries the saved shape's fingerprint")
+  assert.deepEqual(world, file.world, "the loaded world is the saved world, every entity, relation and resource")
+  assert.equal(fingerprint(town.snapshot()), "a67ccf6bfa339be4f7b870b2430cfe04bb1e76de")
+  town.run(30)
+  assert.equal(fingerprint(town.snapshot()), "ee7b33618621c20108e482b6f96ef7c7686c3b84")
 })
 
 test("a save from before files had envelopes still loads", () => {

@@ -9,7 +9,7 @@ import type * as Replay from "@typeonce/ritmo-devtools/Replay"
 
 import { step as simulationStep, type CharterValue } from "./content/index.ts"
 import { resolveRules, type Rules as RuleInputs } from "./rules/config.ts"
-import { Edits, Game, Rules, Toast } from "./schema.ts"
+import { Edits, Game, Rules, saves, Toast } from "./schema.ts"
 import { editQueue, type Edit } from "./edits.ts"
 import { blankResources, simulate } from "./schedule.ts"
 import type { Notice } from "./said.ts"
@@ -25,6 +25,8 @@ export interface Snapshot {
   machines: Record<string, unknown>
   /** The next states queued for the next marker, by machine (Ritmo 0.23 saves them; a save from before has none). */
   nextStates?: Record<string, unknown>
+  /** The saved shape's fingerprint (`saves` in `schema.ts`): Ritmo 0.28 stamps it; a save from before has none. */
+  schema?: string
 }
 
 /** The edit queue of a town about to be founded: one edit founds it on the first step. */
@@ -47,6 +49,7 @@ export const replayTarget = (playback: Replay.Playback) => {
   const made = Game.Runtime.make({
     services: Game.Runtime.services(Game.Runtime.service(Edits, playback.source(Edits)), Game.Runtime.service(Rules, resolveRules())),
     resources: blankResources(),
+    saves,
     debug: { hostClock }
   })
   if (!made.ok) throw new Error(`The town could not start: ${JSON.stringify(made.error)}`)
@@ -55,7 +58,7 @@ export const replayTarget = (playback: Replay.Playback) => {
 
 export const headless = (charter: CharterValue, options: { readonly toast?: (notice: Notice) => void; readonly rules?: RuleInputs; readonly hostClock?: HostClock.HostClock } = {}) => {
   const edits = founding(charter)
-  const made = Game.Runtime.make({ services: Game.Runtime.services(Game.Runtime.service(Edits, edits), Game.Runtime.service(Rules, options.rules ?? resolveRules())), resources: blankResources(), debug: { hostClock: options.hostClock ?? HostClock.test() } })
+  const made = Game.Runtime.make({ services: Game.Runtime.services(Game.Runtime.service(Edits, edits), Game.Runtime.service(Rules, options.rules ?? resolveRules())), resources: blankResources(), saves, debug: { hostClock: options.hostClock ?? HostClock.test() } })
   if (!made.ok) throw new Error(`The town could not start: ${JSON.stringify(made.error)}`)
   const runtime = made.value
   const step = () => {

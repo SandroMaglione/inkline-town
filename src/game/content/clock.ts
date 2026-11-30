@@ -15,7 +15,7 @@ export const step = Clock.hz(60)
  */
 export const stepsOf = (seconds: number): number => {
   const span = Clock.durationRaw(step, seconds)
-  return span.ok ? Clock.steps(span.value) : 0
+  return span.ok ? span.value.steps : 0
 }
 
 /**

@@ -7,9 +7,9 @@ import { Clock } from "@typeonce/ritmo"
 import { step } from "./clock.ts"
 
 /** How long anything takes to go up once its materials are in. */
-export const BUILD_TICKS = Clock.steps(Clock.duration(step, 2.4))
+export const BUILD_TICKS = Clock.duration(step, 2.4).steps
 /** Taxes are collected and upkeep paid this often. */
-export const LEDGER_TICKS = Clock.steps(Clock.duration(step, 10))
+export const LEDGER_TICKS = Clock.duration(step, 10).steps
 export const ROAD_COST = 2
 
 /** Tax rates the town can set, in percent of the usual. */
@@ -146,4 +146,4 @@ export const ranks: ReadonlyArray<{
 export const TOWN_RANK = 2
 
 /** The town's history: a sample this often. */
-export const HISTORY_TICKS = Clock.steps(Clock.duration(step, 15))
+export const HISTORY_TICKS = Clock.duration(step, 15).steps

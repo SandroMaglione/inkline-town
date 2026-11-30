@@ -15,7 +15,7 @@ import { step } from "../game/content/index.ts"
 import { bookkeeping, editQueue } from "../game/edits.ts"
 import { resolveRules } from "../game/rules/config.ts"
 import { blankResources, settle, simulate } from "../game/schedule.ts"
-import { Edits, Game, Rules } from "../game/schema.ts"
+import { Edits, Game, Rules, saves } from "../game/schema.ts"
 import { browserStorage, describe, fileOf, latest, loadLatest, loadText, save, Storage, World, type About } from "../platform/save.ts"
 import { download, ShareError, sharedId } from "../platform/share/client.ts"
 import { MapInput } from "../render/pixi3d/input.ts"
@@ -134,6 +134,7 @@ const start = async () => {
       Game.Runtime.service(RuinNodes, ruinNodes)
     ),
     resources: blankResources(),
+    saves,
     // Dev builds carry the debug handle, for the replay recorder.
     debug: import.meta.env.DEV ? { hostClock } : undefined
   })
@@ -301,6 +302,8 @@ const start = async () => {
       return Result.success(undefined)
     },
     render: ({ elapsedSeconds }) => {
+      // The camera's keys first, so this frame draws where they moved it.
+      input?.frame(elapsedSeconds)
       clock.deltaSeconds = elapsedSeconds
       clock.elapsed += elapsedSeconds
       const viewed = runtime.tick(project)

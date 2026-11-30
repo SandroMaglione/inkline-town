@@ -56,4 +56,4 @@ export const foods: ReadonlyArray<GoodId> = ["fish", "smoked", "bread"]
  * Every `SPOIL_TICKS`, each shelf loses its share of what it holds.
  */
 export const spoils: Partial<Record<GoodId, number>> = { fish: 180, bread: 300 }
-export const SPOIL_TICKS = Clock.steps(Clock.duration(step, 10))
+export const SPOIL_TICKS = Clock.duration(step, 10).steps
