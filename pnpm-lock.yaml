@@ -12,20 +12,20 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(pixi.js@8.23.0)
       '@typeonce/ritmo':
-        specifier: 0.23.0
-        version: 0.23.0(typescript@7.0.2)
+        specifier: 0.28.0
+        version: 0.28.0(typescript@7.0.2)
       '@typeonce/ritmo-browser':
-        specifier: 0.23.0
-        version: 0.23.0(typescript@7.0.2)
+        specifier: 0.28.0
+        version: 0.28.0(typescript@7.0.2)
       '@typeonce/ritmo-math':
-        specifier: 0.23.0
-        version: 0.23.0(typescript@7.0.2)
+        specifier: 0.28.0
+        version: 0.28.0(typescript@7.0.2)
       '@typeonce/ritmo-pixi':
-        specifier: 0.23.0
-        version: 0.23.0(typescript@7.0.2)
+        specifier: 0.28.0
+        version: 0.28.0(typescript@7.0.2)
       '@typeonce/ritmo-render':
-        specifier: 0.23.0
-        version: 0.23.0(typescript@7.0.2)
+        specifier: 0.28.0
+        version: 0.28.0(typescript@7.0.2)
       effect:
         specifier: 4.0.3
         version: 4.0.3
@@ -34,11 +34,11 @@ importers:
         version: 8.23.0
     devDependencies:
       '@typeonce/oxlint-plugin-ritmo':
-        specifier: 0.23.0
-        version: 0.23.0(oxlint@1.92.0)
+        specifier: 0.28.0
+        version: 0.28.0(oxlint@1.92.0)
       '@typeonce/ritmo-devtools':
-        specifier: 0.23.0
-        version: 0.23.0(oxlint@1.92.0)(playwright@1.64.0)(rolldown@1.2.13)(typescript@7.0.2)(vite@8.3.1(@types/node@25.5.0))
+        specifier: 0.28.0
+        version: 0.28.0(oxlint@1.92.0)(playwright@1.64.0)(rolldown@1.2.13)(typescript@7.0.2)(vite@8.3.1(@types/node@25.5.0))
       '@types/node':
         specifier: 25.5.0
         version: 25.5.0
@@ -276,18 +276,18 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@typeonce/oxlint-plugin-ritmo@0.23.0':
-    resolution: {integrity: sha512-+yZ51kuYEO992kTYeIPJVY2HF7SQsYPQxFLtLbIds96xU2aW+xn/A1xAnqdnA3jO1DH2DgMV88J1H9busZBObQ==}
+  '@typeonce/oxlint-plugin-ritmo@0.28.0':
+    resolution: {integrity: sha512-xBEsLVxy86lh5TBZxhwR3Hgiw67tg189q0gJhkervqUYZ+Oj+33flBROJD/KzpENY+fECoO+5r+2+Gc48uwH4Q==}
     engines: {node: '>=22.12'}
     peerDependencies:
       oxlint: '>=1.86.0'
 
-  '@typeonce/ritmo-browser@0.23.0':
-    resolution: {integrity: sha512-Y8Qh4BzU4AOi1N/Rb33vpvnWUarlby+SKmXSp56QaeP5ViVGge4OFAKrMlksJEVcRIHbKoJY7JhYXMyHt/TITA==}
+  '@typeonce/ritmo-browser@0.28.0':
+    resolution: {integrity: sha512-2czT5YCrEYNlSruelO/qRUBXXhzZuQrGIj4Qp0R0PeDNrRFR4FDMFcRdbetMP4X+0CoBJf5vYQXGkmpEn6qrkQ==}
     engines: {node: '>=22'}
 
-  '@typeonce/ritmo-devtools@0.23.0':
-    resolution: {integrity: sha512-6gAO0fwNaBMd4mMfIYoUxBJPuLXOX8bO8DC6Xrcwvp1JuO1dfmv2xS4Wus1C0wK+sKRdxiBJ/GYfYeam9wUTHA==}
+  '@typeonce/ritmo-devtools@0.28.0':
+    resolution: {integrity: sha512-3RP/hGxzw2AC/ya0bwpTlzaWoNmnYHWblOxSTlgasaBGRjyLsUBXmDUxIh7/v5mAsFiqkfJKAa43+s4PTvd8WA==}
     engines: {node: '>=22.15'}
     hasBin: true
     peerDependencies:
@@ -305,24 +305,24 @@ packages:
       vite:
         optional: true
 
-  '@typeonce/ritmo-math@0.23.0':
-    resolution: {integrity: sha512-p5XmMls1OWlfn5peKTIfBf/GDApxg4G6ar4SUKh9w4HWb+8hlIE63Y0cWxEETTfoSazhi9QZxLcIuAzyjfjqZA==}
+  '@typeonce/ritmo-math@0.28.0':
+    resolution: {integrity: sha512-LvaqRplkWDNIkXzIeE1INIWzx/cW+4F9e5LBnJk/WCKk0MGpth8tgwNORZxtNalH437Qt+iVEHR8t4u7oGjfTg==}
     engines: {node: '>=22'}
 
-  '@typeonce/ritmo-netcode@0.23.0':
-    resolution: {integrity: sha512-EBM7cKEcxn2XwC6j3PUgIwlowBY1HduNbXBToEXEmiYPf0N/8AMrOqk7n5NILty/76uurG4EhEC8FPt33NKh7Q==}
+  '@typeonce/ritmo-netcode@0.28.0':
+    resolution: {integrity: sha512-M6n3DXbBZExuAeMN+BZx2lI8l6OXJ50C5yasdVgJtc5gAl2+1nJWhpqX0stXqFqt2BhCRlZw/XC1WTU3sNvEHw==}
     engines: {node: '>=22'}
 
-  '@typeonce/ritmo-pixi@0.23.0':
-    resolution: {integrity: sha512-klfd23wphZVUHIFxDs9yvdPGVziellYTOQM66n49I2gjogx8bEDsWeJklIlQTfj+C9vydux3SlkZ57vHiPklPA==}
+  '@typeonce/ritmo-pixi@0.28.0':
+    resolution: {integrity: sha512-D9g4x1uAgKBy9WyXmOlSDqOxFFO4PL7+vIKyUUH2ulwoinKsa6JVdjSAi406KDKPuYYaDZiOJ8h2aN96n/BPlQ==}
     engines: {node: '>=22'}
 
-  '@typeonce/ritmo-render@0.23.0':
-    resolution: {integrity: sha512-ojBQ46oKtmXzsmAucSSypnaeH20e3bGH/wHbWw4nlaNVVDwXLB7W4rlFuFzVVxK2ovf9n53HNbTj0YDaqz0r8A==}
+  '@typeonce/ritmo-render@0.28.0':
+    resolution: {integrity: sha512-u1jxDab0gHYtP6soaCLG1B9LXOQDpkc1nZ5WACO9jCv6pyG59S+B6A4KK4f8RDMsOBk+rGoy2vda1/vUl6VzPQ==}
     engines: {node: '>=22'}
 
-  '@typeonce/ritmo@0.23.0':
-    resolution: {integrity: sha512-LlUFyVBoZqVeHdoMVrMjfN0+p1NjjRtMfrk8ic/aHxfm1OpSA9WVa2Al+clVLTHYsnIX9CKBpaIf9FtJLwmNxQ==}
+  '@typeonce/ritmo@0.28.0':
+    resolution: {integrity: sha512-/wammJ9h5VDieTIIhLuAPHf1kZjUI6ypP8+75EnD4n0Ft9Jf1PvN3IefcTe7Ui5CzT25Xpy9qPz2QhhQ2118cQ==}
     engines: {node: '>=22'}
     peerDependencies:
       typescript: '>=5.9'
@@ -803,21 +803,21 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@typeonce/oxlint-plugin-ritmo@0.23.0(oxlint@1.92.0)':
+  '@typeonce/oxlint-plugin-ritmo@0.28.0(oxlint@1.92.0)':
     dependencies:
       '@oxlint/plugins': 1.88.0
       oxlint: 1.92.0
 
-  '@typeonce/ritmo-browser@0.23.0(typescript@7.0.2)':
+  '@typeonce/ritmo-browser@0.28.0(typescript@7.0.2)':
     dependencies:
-      '@typeonce/ritmo': 0.23.0(typescript@7.0.2)
+      '@typeonce/ritmo': 0.28.0(typescript@7.0.2)
     transitivePeerDependencies:
       - typescript
 
-  '@typeonce/ritmo-devtools@0.23.0(oxlint@1.92.0)(playwright@1.64.0)(rolldown@1.2.13)(typescript@7.0.2)(vite@8.3.1(@types/node@25.5.0))':
+  '@typeonce/ritmo-devtools@0.28.0(oxlint@1.92.0)(playwright@1.64.0)(rolldown@1.2.13)(typescript@7.0.2)(vite@8.3.1(@types/node@25.5.0))':
     dependencies:
-      '@typeonce/ritmo': 0.23.0(typescript@7.0.2)
-      '@typeonce/ritmo-netcode': 0.23.0(typescript@7.0.2)
+      '@typeonce/ritmo': 0.28.0(typescript@7.0.2)
+      '@typeonce/ritmo-netcode': 0.28.0(typescript@7.0.2)
     optionalDependencies:
       oxlint: 1.92.0
       playwright: 1.64.0
@@ -826,31 +826,31 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@typeonce/ritmo-math@0.23.0(typescript@7.0.2)':
+  '@typeonce/ritmo-math@0.28.0(typescript@7.0.2)':
     dependencies:
-      '@typeonce/ritmo': 0.23.0(typescript@7.0.2)
+      '@typeonce/ritmo': 0.28.0(typescript@7.0.2)
     transitivePeerDependencies:
       - typescript
 
-  '@typeonce/ritmo-netcode@0.23.0(typescript@7.0.2)':
+  '@typeonce/ritmo-netcode@0.28.0(typescript@7.0.2)':
     dependencies:
-      '@typeonce/ritmo': 0.23.0(typescript@7.0.2)
+      '@typeonce/ritmo': 0.28.0(typescript@7.0.2)
     transitivePeerDependencies:
       - typescript
 
-  '@typeonce/ritmo-pixi@0.23.0(typescript@7.0.2)':
+  '@typeonce/ritmo-pixi@0.28.0(typescript@7.0.2)':
     dependencies:
-      '@typeonce/ritmo-render': 0.23.0(typescript@7.0.2)
+      '@typeonce/ritmo-render': 0.28.0(typescript@7.0.2)
     transitivePeerDependencies:
       - typescript
 
-  '@typeonce/ritmo-render@0.23.0(typescript@7.0.2)':
+  '@typeonce/ritmo-render@0.28.0(typescript@7.0.2)':
     dependencies:
-      '@typeonce/ritmo': 0.23.0(typescript@7.0.2)
+      '@typeonce/ritmo': 0.28.0(typescript@7.0.2)
     transitivePeerDependencies:
       - typescript
 
-  '@typeonce/ritmo@0.23.0(typescript@7.0.2)':
+  '@typeonce/ritmo@0.28.0(typescript@7.0.2)':
     optionalDependencies:
       typescript: 7.0.2
 

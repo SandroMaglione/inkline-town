@@ -7,7 +7,7 @@ import { step } from "./clock.ts"
 import { amounts, type Amounts } from "./goods.ts"
 
 /** Trees and fields are ready to harvest once this grown. */
-export const GROWN = { tree: Clock.steps(Clock.duration(step, 40)), field: Clock.steps(Clock.duration(step, 20)) }
+export const GROWN = { tree: Clock.duration(step, 40).steps, field: Clock.duration(step, 20).steps }
 /** The most a rock holds (see `lands` for how much each starts with). */
 export const ROCK_AMOUNT = 40
 /**
@@ -15,13 +15,13 @@ export const ROCK_AMOUNT = 40
  * stone (or ore) this often, so a quarry or mine beside it keeps going at
  * about a third of its pace instead of stopping for good.
  */
-export const FACE_TICKS = Clock.steps(Clock.duration(step, 90))
+export const FACE_TICKS = Clock.duration(step, 90).steps
 /**
  * A cell of water fished rests this long before it gives another catch,
  * so a fishery needs a good stretch of shore to itself to work at full
  * pace, and fisheries crowded on one lake share its fish.
  */
-export const RESTOCK_TICKS = Clock.steps(Clock.duration(step, 40))
+export const RESTOCK_TICKS = Clock.duration(step, 40).steps
 
 // ── The charter: what a new town is founded on ────────────────────────────
 
@@ -107,4 +107,4 @@ export const winters: Readonly<Record<WinterId, { readonly share: number; readon
   hard: { share: WINTER_SHARE * 1.5, fishing: 0.4, heating: true, chance: 0.25 }
 }
 /** The almanac warns of winter this many steps before it comes. */
-export const WINTER_WARNING = Clock.steps(Clock.duration(step, 60))
+export const WINTER_WARNING = Clock.duration(step, 60).steps

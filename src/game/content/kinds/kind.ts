@@ -156,7 +156,7 @@ export const asUpgraded = <K extends Kind>(kind: K, level: number): K => {
 }
 
 /** Steps of building work an upgrade takes for each good it is made of: a market hall half a minute, a city hall four. */
-export const WORKS_TICKS = Clock.steps(Clock.duration(step, 1.5))
+export const WORKS_TICKS = Clock.duration(step, 1.5).steps
 /** The steps of work an upgrade of `total` goods takes. */
 export const worksNeeded = (total: number, rules: { readonly worksTicks: number } = { worksTicks: WORKS_TICKS }) => Math.max(1, total) * rules.worksTicks
 

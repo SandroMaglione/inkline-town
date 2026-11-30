@@ -232,11 +232,10 @@ export class GameScene {
   }
   registry<T extends SceneNode>(): NodeRegistry.NodeRegistry<T> {
     return NodeRegistry.make<T>({
-      // `parent` is the parent entity's node under a `RenderSync` hierarchy (none is given today): every node is on the root.
-      attach: (node, parent) => {
-        const into = parent?.group ?? this.objects
+      // No `RenderSync` hierarchy draws the town, so there is no `attachChild`: every node is on the root.
+      attach: (node) => {
         this.nodes.add(node)
-        into.addChild(node.group)
+        this.objects.addChild(node.group)
       },
       detach: (node) => {
         this.nodes.delete(node)

@@ -30,7 +30,7 @@ export const risk = {
     /** Heating through a hard winter. */
     winter: 6,
     /** How long a blaze burns before the house is lost. */
-    burns: Clock.steps(Clock.duration(step, 20)),
+    burns: Clock.duration(step, 20).steps,
     /** A burning house sets a neighbour alight, each second: this chance, and up to `spread` more for a neighbour at the top of its own meter. */
     catches: 0.03,
     spread: 0.12,
@@ -48,7 +48,7 @@ export const risk = {
     /** Still water within two cells. */
     water: 3,
     /** How long a sickness lasts if no physician comes; meanwhile the home holds `sickly` as many. */
-    lasts: Clock.steps(Clock.duration(step, 60)),
+    lasts: Clock.duration(step, 60).steps,
     sickly: 0.5,
     /** Each second, the chance it reaches a home within two cells: raising its risk by `contagion` (a home a physician calls on shrugs it off). */
     spreads: 0.04,
@@ -77,7 +77,7 @@ export const risk = {
 export const CONDITION_MAX = 1000
 export const condition = {
   /** A point lost every `every` steps: from new to run down in about 33 minutes, and fallen down in 67, unmended. */
-  every: Clock.steps(Clock.duration(step, 4)),
+  every: Clock.duration(step, 4).steps,
   /** Below this, a builder mends it as they pass (after about 23 minutes without repair). */
   mend: 650,
   /** Below this, it works at half pace, and its fire risk rises. */

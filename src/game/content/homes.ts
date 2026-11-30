@@ -35,9 +35,9 @@ export const home = {
     3: { residents: 12, tax: 7, height: 68, needs: ["bread", "cloth", "faith", "furniture"], appeal: 12, rise: { coins: 45, materials: { planks: 4, stone: 4, tools: 1, furniture: 2 } } }
   } satisfies Record<Tier, HomeTier> as Readonly<Record<Tier, HomeTier>>,
   /** A resident moves in (or out) this often. */
-  settle: Clock.steps(Clock.duration(step, 3)),
+  settle: Clock.duration(step, 3).steps,
   /** How long each need stays met after a walker's visit: cloth and faith last longer than a meal. */
-  lasts: { food: Clock.steps(Clock.duration(step, 90)), bread: Clock.steps(Clock.duration(step, 120)), cloth: Clock.steps(Clock.duration(step, 240)), faith: Clock.steps(Clock.duration(step, 180)), furniture: Clock.steps(Clock.duration(step, 300)) } satisfies Record<Need, number> as Readonly<Record<Need, number>>,
+  lasts: { food: Clock.duration(step, 90).steps, bread: Clock.duration(step, 120).steps, cloth: Clock.duration(step, 240).steps, faith: Clock.duration(step, 180).steps, furniture: Clock.duration(step, 300).steps } satisfies Record<Need, number> as Readonly<Record<Need, number>>,
   /** Where nobody wants to live: the desirability the map's legend calls squalid. */
   squalid: -5,
   /**

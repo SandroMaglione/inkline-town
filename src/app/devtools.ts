@@ -38,9 +38,10 @@ export interface DevtoolsHost {
   /**
    * A wall clock for the recorder: a replay's `savedAt` names its file in
    * `.replays/` (`new Date(savedAt)`), so it must be real time, not the
-   * page-relative `performance.now` the runtime's debug timings read.
+   * page-relative `performance.now` the runtime's debug timings read
+   * (`HostClock.standard`; the recorder's type rejects a page clock).
    */
-  readonly wallClock: HostClock.HostClock
+  readonly wallClock: HostClock.WallClock
   /** The page whose `\` key saves a replay. */
   readonly host: Window
   /** Breaks `FewerThanTenBuildings` on purpose, to try a replay out. */
