@@ -375,6 +375,31 @@ export class GameScene {
       generation: this.generation
     }
   }
+  /** Checks a fresh native frame before the Pages switch hides the compatibility map.
+   * Pixi's Canvas fallback can run the app without drawing any Pixi3D geometry. */
+  hasNativeMapFrame() {
+    if (this.app.renderer.name === "canvas") return false
+    if ("gl" in this.app.renderer && this.app.renderer.gl.isContextLost()) return false
+    try {
+      this.render(performance.now())
+      const sample = document.createElement("canvas")
+      sample.width = 48
+      sample.height = 36
+      const g = sample.getContext("2d", { willReadFrequently: true })
+      if (!g) return false
+      g.drawImage(this.canvas, 0, 0, sample.width, sample.height)
+      const px = g.getImageData(0, 0, sample.width, sample.height).data
+      const colors = new Set<number>()
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3]! < 128) continue
+        colors.add((px[i]! >> 3) << 10 | (px[i + 1]! >> 3) << 5 | (px[i + 2]! >> 3))
+        if (colors.size >= 5) return true
+      }
+    } catch {
+      // This browser cannot provide a usable native 3D frame.
+    }
+    return false
+  }
   capture() {
     this.render(performance.now())
     return this.canvas.toDataURL("image/webp", 0.94)

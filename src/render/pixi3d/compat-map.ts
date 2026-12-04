@@ -7,6 +7,7 @@ type Snapshot = {
   readonly entities: ReadonlyArray<{ readonly components: Record<string, unknown> }>
 }
 type Mark = { at: Point; size: number; height: number; color: string; round: boolean }
+type MapMode = "flat" | "software" | "native"
 
 /** A projected Canvas 2D map for Pages. It observes the real town and leaves all
  * pointer events on the original canvas, so editing and camera controls still work. */
@@ -26,20 +27,48 @@ export function installCompatMap(stage: GameScene, snapshot: () => Snapshot) {
   button.setAttribute("aria-label", "Alternar entre mapa 2D e 3D")
   document.body.append(button)
 
-  let visible = new URLSearchParams(location.search).get("map") !== "3d"
+  const mode3D = new URLSearchParams(location.search).get("map")
+  // Even a direct 3D link keeps a drawable map if the browser cannot render Pixi3D.
+  let mode: MapMode = mode3D === "software" ? "software" : "flat"
+  let startedWith3D = mode3D === "3d"
+  let nativeFailures = 0
+  let lastNativeCheck = 0
+  const fallback = document.createElement("button")
+  fallback.type = "button"
+  fallback.textContent = "Usar 3D compatível"
+  fallback.style.cssText = button.style.cssText
+  fallback.style.bottom = "calc(150px + env(safe-area-inset-bottom))"
+  document.body.append(fallback)
   const syncButton = () => {
-    canvas.style.display = visible ? "block" : "none"
-    button.textContent = visible ? "Mapa 2D · Ver 3D" : "Mapa 3D · Ver 2D"
-    button.setAttribute("aria-pressed", String(visible))
+    canvas.style.display = mode === "native" ? "none" : "block"
+    canvas.dataset.mode = mode
+    button.textContent = mode === "flat" ? "Mapa 2D · Ver 3D" : mode === "native" ? "Mapa 3D · Ver 2D" : "3D compatível · Ver 2D"
+    button.setAttribute("aria-pressed", String(mode !== "flat"))
+    fallback.hidden = mode !== "native"
   }
   const repaint = () => {
-    if (!visible) return
+    if (mode === "native") {
+      const now = performance.now()
+      if (now - lastNativeCheck < 2000) return
+      lastNativeCheck = now
+      if (stage.hasNativeMapFrame()) { nativeFailures = 0; return }
+      if (++nativeFailures < 2) return
+      mode = "software"
+      syncButton()
+    }
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     let s: Snapshot
     try { s = snapshot() } catch { return }
     const mask = (s.resources["Town/Land"] as { mask?: unknown } | undefined)?.mask
     if (typeof mask !== "string" || mask.length !== GRID * GRID || !mask.includes("1")) return
+    if (startedWith3D) {
+      startedWith3D = false
+      mode = stage.hasNativeMapFrame() ? "native" : "software"
+      syncButton()
+      if (mode === "native") return
+    }
+    const raised = mode === "software"
 
     const dpr = Math.min(devicePixelRatio || 1, 2)
     const dw = Math.round(w * dpr), dh = Math.round(h * dpr)
@@ -95,25 +124,40 @@ export function installCompatMap(stage: GameScene, snapshot: () => Snapshot) {
       const { x, y } = m.at, pad = m.size * 0.15
       const lower = quad(x + pad, y + pad, m.size - 2 * pad)
       if (outside(lower)) continue
-      const upper = quad(x + pad, y + pad, m.size - 2 * pad, m.height)
+      const height = raised ? m.height * 42 : 0
+      const upper = quad(x + pad, y + pad, m.size - 2 * pad, height)
       if (m.round) {
         const start = screen(x + m.size / 2, y + m.size / 2)
-        const end = screen(x + m.size / 2, y + m.size / 2, m.height)
+        const end = screen(x + m.size / 2, y + m.size / 2, height)
         const radius = Math.max(2, Math.hypot(px.x - p0.x, px.y - p0.y) * 0.28)
         ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y)
         ctx.strokeStyle = "#596b56"; ctx.stroke()
         ctx.beginPath(); ctx.arc(end.x, end.y, radius, 0, Math.PI * 2)
         ctx.fillStyle = m.color; ctx.fill(); ctx.stroke()
       } else {
-        for (const edge of [0, 1, 2, 3].sort((a, b) => lower[a]!.y - lower[b]!.y)) {
+        for (const edge of raised ? [0, 1, 2, 3].sort((a, b) => lower[a]!.y - lower[b]!.y).slice(-2) : []) {
           const next = (edge + 1) % 4
-          polygon([lower[edge]!, lower[next]!, upper[next]!, upper[edge]!], "#b0b6a7", "#54675d")
+          polygon([lower[edge]!, lower[next]!, upper[next]!, upper[edge]!], edge % 2 ? "#b0b6a7" : "#d8ddd0", "#54675d")
         }
         polygon(upper, m.color, "#54675d")
       }
     }
   }
-  button.addEventListener("click", () => { visible = !visible; syncButton(); repaint() })
+  button.addEventListener("click", () => {
+    startedWith3D = false
+    if (mode === "flat") {
+      mode = stage.hasNativeMapFrame() ? "native" : "software"
+      nativeFailures = 0
+      lastNativeCheck = performance.now()
+    } else mode = "flat"
+    syncButton()
+    repaint()
+  })
+  fallback.addEventListener("click", () => {
+    mode = "software"
+    syncButton()
+    repaint()
+  })
   syncButton()
   repaint()
   window.setInterval(repaint, 125)
