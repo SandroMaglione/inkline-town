@@ -1,5 +1,6 @@
 /** Immutable inputs shared by the game and offline analysis. No tuning values live in the analyzer. */
 import * as content from "../content/index.ts"
+import { genomeKey, readGenome, type Genome } from "./delivery-program.ts"
 
 /** Formerly private execution constants, moved here without changing their values. */
 export const transport = {
@@ -21,7 +22,9 @@ const inputs = () => ({
 })
 
 type NumericData<T> = T extends number ? number : T extends object ? { readonly [K in keyof T]: NumericData<T[K]> } : T
-export type Rules = Omit<NumericData<ReturnType<typeof inputs>>, "kinds"> & { readonly kinds: typeof content.kinds }
+type BaseRules = Omit<NumericData<ReturnType<typeof inputs>>, "kinds"> & { readonly kinds: typeof content.kinds }
+// Canonical JSON keeps replay service data serializable even for recursive genomes.
+export type Rules = BaseRules & { readonly deliveryGenome?: string }
 export interface RulePatch { readonly path: string; readonly value: number }
 
 const freeze = <T>(value: T): T => {
@@ -33,8 +36,8 @@ const freeze = <T>(value: T): T => {
 }
 
 /** Fresh copies also preserve the existing bot's --set-before-start workflow. */
-export const resolveRules = (patches: ReadonlyArray<RulePatch> = []): Rules => {
-  const rules: Rules = structuredClone(inputs())
+export const resolveRules = (patches: ReadonlyArray<RulePatch> = [], deliveryGenome?: Genome): Rules => {
+  const rules: BaseRules = structuredClone(inputs())
   for (const { path, value } of patches) {
     if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid numeric rule: ${path}`)
     const parts = path.split(".")
@@ -57,7 +60,7 @@ export const resolveRules = (patches: ReadonlyArray<RulePatch> = []): Rules => {
     if (path === "apprentice" && value > 1) throw new Error("Apprentice pace must be at most one")
     Reflect.set(target, key, value)
   }
-  return freeze(rules)
+  return freeze(deliveryGenome === undefined ? rules : { ...rules, deliveryGenome: genomeKey(readGenome(deliveryGenome)) })
 }
 
 export const shippedRules = resolveRules()

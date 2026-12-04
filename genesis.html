@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CIV Genesis V7</title>
+  <style>
+    :root { color-scheme: light; background: #f8f6ef; color: #222d26; font: 100%/1.55 system-ui, sans-serif; }
+    body { max-width: 64rem; margin: 3rem auto; padding: 0 1.25rem 3rem; }
+    h1, h2 { font-family: Georgia, serif; }
+    h1 { font-size: clamp(2rem, 7vw, 4rem); margin: 0; }
+    section, form { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid #c7cbbf; background: #fffefa; }
+    form { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+    label { display: grid; gap: .3rem; }
+    input, button, select { font: inherit; padding: .4rem .6rem; max-width: 100%; }
+    button { background: #334b38; color: white; border: 1px solid #334b38; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    pre { overflow: auto; }
+    .table { overflow: auto; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { padding: .45rem; text-align: right; border-bottom: 1px solid #d9dbd3; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <h1>CIV Genesis V7</h1>
+  <p>Gere políticas de entrega e compare a vencedora com a regra original em cenários reservados.</p>
+  <form id="experiment">
+    <label>Semente <input name="seed" type="number" min="0" max="4294967295" value="42" required></label>
+    <label>Gerações <input name="generations" type="number" min="1" max="100" value="12" required></label>
+    <button id="run">Executar pesquisa</button>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="results" hidden>
+    <h2>Validação independente</h2>
+    <p id="summary"></p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Cenário</th><th>Perfil</th><th>Refeições originais</th><th>Refeições V7</th><th>Diferença de pontos</th></tr></thead>
+        <tbody id="trials"></tbody>
+      </table>
+    </div>
+    <h2>Registro de invenções</h2>
+    <label>Invenção <select id="invention"></select></label>
+    <p id="lineage"></p>
+    <pre id="genome"></pre>
+    <button id="download" type="button">Baixar registro JSON</button>
+  </section>
+  <script type="module" src="/src/app/genesis.ts"></script>
+</body>
+</html>

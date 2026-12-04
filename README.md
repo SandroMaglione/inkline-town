@@ -15,6 +15,12 @@ uma aba incorporada, abra o endereço diretamente em um navegador com WebGL2 ou 
   `pnpm exec vite preview --base=/civ-inkline-town/`. Abra `/civ-inkline-town/`.
 
 
+## CIV Genesis V7
+
+O laboratório experimental gera e valida políticas de entrega por evolução estrutural.
+Use `pnpm genesis discover` ou abra `/genesis.html` com o Vite ativo.
+Veja a [especificação da V7](docs/civ-genesis-v7.md) para reproduzir os experimentos e comparar uma política validada no motor do jogo.
+
 **A town-builder drawn in ink, played a term at a time.** You are the mayor
 for a term of 45, 60, or 90 minutes, and then another, for as long as the town
 stands. Lay the roads, house the settlers, build the chains that feed and

@@ -28,6 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: node civilizacao_v6.ts --self-test
+      - run: node --test test/genesis.test.ts
       - name: Compilar e incluir a licença
         run: |
           pnpm exec vite build --mode pages --base="/${GITHUB_REPOSITORY#*/}/"

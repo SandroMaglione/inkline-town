@@ -23,8 +23,9 @@ export default defineConfig(({ mode }) => ({
     client: {
       build: {
         rolldownOptions: {
-          input: mode === "pages" ? { game: "index.html" } : {
+          input: mode === "pages" ? { game: "index.html", genesis: "genesis.html" } : {
             game: "index.html",
+            genesis: "genesis.html",
             gallery: "gallery.html",
             assets: "asset-lab.html",
             map: "map-lab.html",

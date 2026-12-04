@@ -1,8 +1,8 @@
 import { every } from "../../content/index.ts"
-import { transport } from "../../rules/config.ts"
+import { transport, type Rules as RuleInputs } from "../../rules/config.ts"
 import { wantsBurgherGoods, wantsCitizenGoods } from "../../rules/households.ts"
 import { appealAt } from "../../world/appeal.ts"
-import { preferDelivery } from "../../rules/transport.ts"
+import { evolvedDelivery, preferDelivery, type DeliveryCandidate, type DeliveryPreference } from "../../rules/transport.ts"
 import { goodIds, provisions, type GoodId } from "../../content/index.ts"
 import { doors, nearest, pathTo, reach, key, type Reach } from "../../world/grid.ts"
 import type { Point } from "../../world/iso.ts"
@@ -12,6 +12,17 @@ import { Building, Burning, Carriers, Errand, Figure, Game, Rules, Grid, House, 
 const LOAD = transport.load
 /** Carriers are sent out this often: ten times a second, a delay no one sees, at a sixth of the work. */
 const DISPATCH_TICKS = transport.dispatchTicks
+const preferences = new WeakMap<RuleInputs, DeliveryPreference>()
+
+function deliveryPreference(rules: RuleInputs) {
+  if (rules.deliveryGenome === undefined) return preferDelivery
+  let preference = preferences.get(rules)
+  if (!preference) {
+    preference = evolvedDelivery(JSON.parse(rules.deliveryGenome))
+    preferences.set(rules, preference)
+  }
+  return preference
+}
 
 export const Dispatch = Game.System(
   "Town/Dispatch",
@@ -53,6 +64,7 @@ export const Dispatch = Game.System(
     const { kinds, goods, spoils, toolStock: TOOL_STOCK } = rules
 
     if (!every(resources.time.get(), DISPATCH_TICKS)) return
+    const prefer = deliveryPreference(rules)
     const grid = resources.grid.get()
     const out = new Map<number, number>()
     const incoming = new Map<string, number>()
@@ -164,14 +176,16 @@ export const Dispatch = Game.System(
         : recipe && ready ? [recipe.output] : []
       for (const good of offers) {
         if ((out.get(entity.id) ?? 0) >= carriers) break
-        let best: { readonly id: Id; readonly cell: Point; readonly distance: number; readonly count: number; readonly site: boolean; readonly fill?: number } | null = null
+        let best: (DeliveryCandidate & { readonly id: Id; readonly cell: Point; readonly count: number }) | null = null
         for (const w of wants) {
           if (w.good !== good || w.id === entity.id) continue
-          const count = Math.min(LOAD, stock[good], w.want())
+          const demand = w.want()
+          const count = Math.min(LOAD, stock[good], demand)
           if (count <= 0) continue
           const found = nearest(roads, w.doors)
-          // Sites come first, then the lowest shelf fill; distance breaks ties.
-          if (found && preferDelivery({ site: w.site, distance: found.distance, fill: w.fill?.() ?? 0 }, best)) best = { id: w.id, ...found, count, site: w.site, fill: w.fill?.() ?? 0 }
+          if (!found) continue
+          const candidate = { id: w.id, ...found, count, site: w.site, fill: w.fill?.() ?? 0, demand }
+          if (prefer(candidate, best)) best = candidate
         }
         // Food that spoils goes to a granary if there is one in reach, before the nearest storage; a
         // storage that does not keep food sends it on to a granary that does.

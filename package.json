@@ -31,7 +31,8 @@
     "test": "node --test \"test/*.test.ts\"",
     "lint": "oxlint --ignore-pattern 'tools/lint/fixtures/**' src test scripts tools",
     "release": "pnpm --dir deploy release",
-    "engine:prepare": "node scripts/use-ritmo.ts"
+    "engine:prepare": "node scripts/use-ritmo.ts",
+    "genesis": "node scripts/genesis.ts"
   },
   "dependencies": {
     "@pixi/3d": "0.1.0",
