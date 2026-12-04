@@ -28,7 +28,7 @@ export function installCompatMap(stage: GameScene, snapshot: () => Snapshot) {
 
   let visible = new URLSearchParams(location.search).get("map") !== "3d"
   const syncButton = () => {
-    canvas.hidden = !visible
+    canvas.style.display = visible ? "block" : "none"
     button.textContent = visible ? "Mapa 2D · Ver 3D" : "Mapa 3D · Ver 2D"
     button.setAttribute("aria-pressed", String(visible))
   }
