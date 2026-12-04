@@ -152,7 +152,6 @@ const start = async () => {
       return saved.value
     }
     Object.assign(window, { __CIV6_TOWN: { snapshot: readSnapshot, edits } })
-    void import("../render/pixi3d/compat-map.ts").then(({ installCompatMap }) => installCompatMap(stage, readSnapshot))
   }
   // In development, the page's console can reach the town: `town.edits.push(...)`, `town.interaction`, `town.shown`,
   // `town.snapshot()` (the world as plain data), and `town.advance(seconds)` to fast-forward the simulation.

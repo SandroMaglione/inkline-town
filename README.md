@@ -5,9 +5,8 @@
 A versão web deste fork usa o Inkline Town original e acrescenta o painel da V6.
 O prefeito autônomo é opcional, e relatórios e checkpoints são baixados pelo navegador.
 A edição do Pages não usa o servidor Node de relatórios nem cria links de cidades compartilhadas.
-O mapa abre em 2D. **Ver 3D** usa o renderizador original se ele conseguir desenhar a cidade;
-caso contrário, mostra um 3D simplificado sem depender da GPU. Também é possível abrir
-a página com `?map=software` para usar o 3D compatível diretamente.
+A página usa o renderizador 3D original do jogo. Se ele não estiver disponível em
+uma aba incorporada, abra o endereço diretamente em um navegador com WebGL2 ou WebGPU.
 
 - Para publicar: em **Settings → Pages → Build and deployment → Source**, selecione **GitHub Actions** uma vez.
 - O fluxo **Publicar CIVILIZAÇÃO V6** testa, compila e publica a cada push na `main`.

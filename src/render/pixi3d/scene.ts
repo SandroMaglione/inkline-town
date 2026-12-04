@@ -110,15 +110,24 @@ export class GameScene {
   /** The renderer draws into `mount`, at its size. */
   static async create(mount: HTMLElement) {
     const app = new Application()
+    const pages = import.meta.env.MODE === "pages"
+    const canvas = document.createElement("canvas")
+    // Prefer a real WebGL2 context (including software GL supplied by the browser)
+    // on Pages. Keep the original Pixi3D geometry, shaders, and camera.
+    const gl = pages && new URLSearchParams(location.search).get("renderer") !== "webgpu"
+      ? canvas.getContext("webgl2", { alpha: false, antialias: false, depth: true, stencil: true, preserveDrawingBuffer: true, failIfMajorPerformanceCaveat: false })
+      : null
+    const preference = gl ? "webgl" : await backend()
     await app.init({
-      preference: await backend(),
-      antialias: true,
+      ...(gl ? { canvas, context: gl, useBackBuffer: true } : {}),
+      preference,
+      antialias: !pages,
       backgroundColor: LAND,
       // The page's stylesheet sizes the canvas; its buffer follows the pixel ratio.
       resolution: Math.min(devicePixelRatio || 1, 2),
       autoDensity: false,
       autoStart: false,
-      preserveDrawingBuffer: import.meta.env.DEV,
+      preserveDrawingBuffer: pages || import.meta.env.DEV,
       width: Math.max(1, mount.clientWidth),
       height: Math.max(1, mount.clientHeight)
     })
@@ -134,6 +143,16 @@ export class GameScene {
     app.stage.addChild(this.world)
     const canvas = app.canvas
     canvas.className = "world-canvas"
+    if (import.meta.env.MODE === "pages") {
+      canvas.dataset.renderer = app.renderer.name
+      if (app.renderer.name === "canvas") {
+        const message = document.createElement("p")
+        message.setAttribute("role", "status")
+        message.style.cssText = "position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:3;background:#fff9e8;color:#352c1d;padding:10px 14px;border:1px solid #c9b589;border-radius:8px;font:14px system-ui;max-width:420px"
+        message.textContent = "O mapa 3D original não está disponível nesta aba. Abra a página diretamente no Chrome ou Edge com aceleração gráfica ativada."
+        document.body.append(message)
+      }
+    }
     canvas.setAttribute("aria-label", "Inkline Town 3D map. Drag to pan, right-drag to rotate, wheel to zoom.")
     canvas.tabIndex = 0
     mount.append(canvas)
@@ -374,31 +393,6 @@ export class GameScene {
       target: [this.target.x / floorScale, this.target.z / floorScale],
       generation: this.generation
     }
-  }
-  /** Checks a fresh native frame before the Pages switch hides the compatibility map.
-   * Pixi's Canvas fallback can run the app without drawing any Pixi3D geometry. */
-  hasNativeMapFrame() {
-    if (this.app.renderer.name === "canvas") return false
-    if ("gl" in this.app.renderer && this.app.renderer.gl.isContextLost()) return false
-    try {
-      this.render(performance.now())
-      const sample = document.createElement("canvas")
-      sample.width = 48
-      sample.height = 36
-      const g = sample.getContext("2d", { willReadFrequently: true })
-      if (!g) return false
-      g.drawImage(this.canvas, 0, 0, sample.width, sample.height)
-      const px = g.getImageData(0, 0, sample.width, sample.height).data
-      const colors = new Set<number>()
-      for (let i = 0; i < px.length; i += 4) {
-        if (px[i + 3]! < 128) continue
-        colors.add((px[i]! >> 3) << 10 | (px[i + 1]! >> 3) << 5 | (px[i + 2]! >> 3))
-        if (colors.size >= 5) return true
-      }
-    } catch {
-      // This browser cannot provide a usable native 3D frame.
-    }
-    return false
   }
   capture() {
     this.render(performance.now())
