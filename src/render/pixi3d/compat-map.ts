@@ -135,7 +135,8 @@ export function installCompatMap(stage: GameScene, snapshot: () => Snapshot) {
         ctx.beginPath(); ctx.arc(end.x, end.y, radius, 0, Math.PI * 2)
         ctx.fillStyle = m.color; ctx.fill(); ctx.stroke()
       } else {
-        for (const edge of raised ? [0, 1, 2, 3].sort((a, b) => lower[a]!.y - lower[b]!.y).slice(-2) : []) {
+        const edgeDepth = (i: number) => lower[i]!.y + lower[(i + 1) % 4]!.y
+        for (const edge of raised ? [0, 1, 2, 3].sort((a, b) => edgeDepth(a) - edgeDepth(b)).slice(-2) : []) {
           const next = (edge + 1) % 4
           polygon([lower[edge]!, lower[next]!, upper[next]!, upper[edge]!], edge % 2 ? "#b0b6a7" : "#d8ddd0", "#54675d")
         }
