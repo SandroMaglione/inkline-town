@@ -63,7 +63,7 @@ export const createShare = <Camera>(
     preview.alt = caption
     preview.src = URL.createObjectURL(png)
     sheet.append(preview)
-    sheet.append(el("p", "sub", said.sub))
+    if (import.meta.env.MODE !== "pages") sheet.append(el("p", "sub", said.sub))
     const actions = el("div", "actions")
     const picture = el("button", "frame primary", "")
     picture.append(iconEl("picture", 15), document.createTextNode(handheld() ? said.sharePicture : said.savePicture))
@@ -100,7 +100,9 @@ export const createShare = <Camera>(
     }
     const close = el("button", "frame", t.page.common.close)
     close.onclick = () => closeShare()
-    actions.append(picture, link, close)
+    actions.append(picture)
+    if (import.meta.env.MODE !== "pages") actions.append(link)
+    actions.append(close)
     sheet.append(actions, linkRow)
     shareBox.append(sheet)
     shareBox.classList.add("open")

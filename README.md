@@ -1,5 +1,18 @@
 # Inkline Town
 
+## CIVILIZAÇÃO V6 no GitHub Pages
+
+A versão web deste fork usa o Inkline Town original e acrescenta o painel da V6.
+O prefeito autônomo é opcional, e relatórios e checkpoints são baixados pelo navegador.
+A edição do Pages não usa o servidor Node de relatórios nem cria links de cidades compartilhadas.
+
+- Para publicar: em **Settings → Pages → Build and deployment → Source**, selecione **GitHub Actions** uma vez.
+- O fluxo **Publicar CIVILIZAÇÃO V6** testa, compila e publica a cada push na `main`.
+- Prévia local: `pnpm install --frozen-lockfile`,
+  `pnpm exec vite build --mode pages --base=/civ-inkline-town/` e
+  `pnpm exec vite preview --base=/civ-inkline-town/`. Abra `/civ-inkline-town/`.
+
+
 **A town-builder drawn in ink, played a term at a time.** You are the mayor
 for a term of 45, 60, or 90 minutes, and then another, for as long as the town
 stands. Lay the roads, house the settlers, build the chains that feed and

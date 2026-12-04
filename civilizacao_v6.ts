@@ -88,8 +88,13 @@ function observe(s: Snapshot): Obs {
     const r = s.resources, c = r['Town/Census'], ch = r['Town/Charter'], time = r['Town/Time'];
     check(c && ch && time && Array.isArray(s.entities), 'Snapshot incompatível: recursos Town ausentes.');
     let roads = 0, buildings = 0, homes = 0, unconnected = 0;
+    const stock: Record<string, number> = Object.create(null);
     for (const e of s.entities) {
         const a = e.components;
+        if (a['Town/Storage'] && !a['Town/Site'] && !a['Town/Rising']) {
+            for (const [good, amount] of Object.entries(a['Town/Inventory']?.stock ?? {}))
+                stock[good] = (stock[good] ?? 0) + finite(amount);
+        }
         if (a['Town/Road'])
             roads++;
         if (a['Town/Building']) {
@@ -102,7 +107,7 @@ function observe(s: Snapshot): Obs {
     }
     // O censo nativo conta burgueses dentro de citizens. Food é número de domicílios atendidos, não pessoas.
     const people = Math.max(0, finite(c.settlers) + finite(c.citizens));
-    return { tick: finite(time.step), seed: finite(ch.seed), founded: finite(ch.founded), term: finite(ch.term), state: String(r['Town/Fate']?.state ?? 'unknown'), people, jobs: finite(c.jobs), employed: finite(c.employed), food: finite(c.food), foodCoverage: finite(c.homes) ? clamp(finite(c.food) / c.homes, 0, 1) : 1, coins: finite(r['Town/Treasury']?.coins), approval: finite(r['Town/Mood']?.approval), roads, buildings, homes, unconnected, sick: finite(c.sick), stock: { ...r['Town/Stock'] }, prices: { ...r['Town/Market']?.prices } };
+    return { tick: finite(time.step), seed: finite(ch.seed), founded: finite(ch.founded), term: finite(ch.term), state: String(r['Town/Fate']?.state ?? 'unknown'), people, jobs: finite(c.jobs), employed: finite(c.employed), food: finite(c.food), foodCoverage: finite(c.homes) ? clamp(finite(c.food) / c.homes, 0, 1) : 1, coins: finite(r['Town/Treasury']?.coins), approval: finite(r['Town/Mood']?.approval), roads, buildings, homes, unconnected, sick: finite(c.sick), stock: r['Town/Stock'] ? { ...r['Town/Stock'] } : stock, prices: { ...r['Town/Market']?.prices } };
 }
 // Grid de leitura: nunca escreve em snapshots nativos. A engine valida todos os edits.
 function gridOf(s: Snapshot) {
@@ -926,7 +931,7 @@ function argsOf(argv: string[]) { const flags = new Set(['--serve', '--headless'
 } return a; }
 function optionsFrom(a: Record<string, string>) { return validateOptions({ population: a['--population'] ?? DEFAULT.population, firms: a['--firms'] ?? DEFAULT.firms, seed: a['--seed'] ?? DEFAULT.seed, research: a['--research'] ?? DEFAULT.research, orders: a['--orders'] ?? DEFAULT.orders }); }
 function fakeSnapshot(tick = 600, poor = false): Snapshot { const mask = '1'.repeat(CELLS); return { resources: { 'Town/Census': { settlers: 12, citizens: 8, homes: 4, jobs: 10, employed: poor ? 2 : 9, food: poor ? 1 : 4, sick: 0 }, 'Town/Charter': { seed: 42, founded: 0, term: 60 }, 'Town/Time': { step: tick }, 'Town/Fate': { state: 'playing' }, 'Town/Treasury': { coins: 1100 }, 'Town/Mood': { approval: 80 }, 'Town/Stock': { planks: 40, fish: 20 }, 'Town/Market': { prices: { fish: 100 } }, 'Town/Land': { mask }, 'Town/Policy': { settlers: 100, citizens: 100, buys: [] } }, entities: [{ id: 1, components: { 'Town/Tile': { x: 32, y: 32, size: 1 }, 'Town/Road': true } }, { id: 2, components: { 'Town/Tile': { x: 33, y: 32, size: 1 }, 'Town/Road': true } }, { id: 3, components: { 'Town/Tile': { x: 33, y: 33, size: 1 }, 'Town/House': { residents: 5 } } }] }; }
-function selfTest() { const s = fakeSnapshot(); const g = gridOf(s), o = observe(s); check(o.people === 20 && o.foodCoverage === 1, 'Leitura censo'); const r = route(g, 0, CELLS - 1, 1, -1), b = route(g, 0, CELLS - 1, 0, 1); check(r.path.length === 127 && r.path.length === b.path.length && r.expanded < b.expanded, 'A*'); const e = new Economy(validateOptions({ population: 2000, firms: 100, seed: 42, research: 1, orders: 500 })); let vol = 0, primary = 0; for (let d = 1; d <= 90; d++) {
+function selfTest() { const s = fakeSnapshot(); const g = gridOf(s), o = observe(s); check(o.people === 20 && o.foodCoverage === 1, 'Leitura censo'); const nativeLike = fakeSnapshot(); delete nativeLike.resources['Town/Stock']; nativeLike.entities.push({ id: 4, components: { 'Town/Storage': true, 'Town/Inventory': { stock: { planks: 7 } } } }, { id: 5, components: { 'Town/Storage': true, 'Town/Inventory': { stock: { planks: 5, fish: 2 } } } }, { id: 6, components: { 'Town/Storage': true, 'Town/Site': true, 'Town/Inventory': { stock: { planks: 100 } } } }, { id: 7, components: { 'Town/Storage': true, 'Town/Rising': true, 'Town/Inventory': { stock: { planks: 100 } } } }, { id: 8, components: { 'Town/Inventory': { stock: { planks: 100 } } } }); const observed = observe(nativeLike); check(observed.stock.planks === 12 && observed.stock.fish === 2, 'Estoque dos depósitos em snapshot nativo'); const r = route(g, 0, CELLS - 1, 1, -1), b = route(g, 0, CELLS - 1, 0, 1); check(r.path.length === 127 && r.path.length === b.path.length && r.expanded < b.expanded, 'A*'); const e = new Economy(validateOptions({ population: 2000, firms: 100, seed: 42, research: 1, orders: 500 })); let vol = 0, primary = 0; for (let d = 1; d <= 90; d++) {
     const p = e.step(observe(fakeSnapshot(d * 600, d > 20 && d < 40)), d % 5 === 0 ? g : null);
     vol += p.volume;
     primary += p.primary;
@@ -935,14 +940,15 @@ function selfTest() { const s = fakeSnapshot(); const g = gridOf(s), o = observe
  * já existente (window.town). Não cria uma segunda cidade, não duplica frames.
  * A cada janela observada de 600 passos (10 segundos de jogo), a economia CIV
  * avança uma vez. Se o browser pula tempo, não inventamos estados intermediários. */
-function mountBrowser() {
-    const config = (window as any).__CIV6_CONFIG as {
-        opt: Options;
-        auto: boolean;
-        token: string;
-    } | undefined;
+type BrowserOptions = { opt: Options; auto: boolean; token?: string; defs?: Record<string, KindDef>; getTown?: () => Town | undefined };
+export function mountPages(defs: Record<string, KindDef>, getTown: () => Town | undefined) {
+    mountBrowser({ opt: DEFAULT, auto: false, defs, getTown });
+}
+function mountBrowser(config = (window as any).__CIV6_CONFIG as BrowserOptions | undefined) {
     if (!config)
         return;
+    const getTown = config.getTown ?? (() => (window as any).town as Town | undefined);
+    const remoteLogging = Boolean(config.token);
     let e = new Economy(validateOptions(config.opt)), lastTick = -1, lastKey = '', lastReport: Report | null = null, autonomy = config.auto, busy = false, errors = 0;
     let session = crypto.randomUUID();
     const logs: string[] = [], reports: string[] = [], queue: {
@@ -955,7 +961,8 @@ function mountBrowser() {
     }[] = [];
     const host = document.createElement('aside');
     host.id = 'civ6-panel';
-    host.style.cssText = 'position:fixed;right:12px;top:80px;width:min(340px,90vw);max-height:75vh;overflow:auto;z-index:100000;background:#f8fafc;color:#17212b;border:1px solid #64748b;border-radius:10px;padding:12px;box-shadow:0 4px 20px #0003;font:13px system-ui';
+    host.setAttribute('aria-label', 'CIVILIZAÇÃO V6');
+    host.style.cssText = 'box-sizing:border-box;position:fixed;right:12px;top:80px;width:min(340px,90vw);max-height:75vh;overflow:auto;z-index:100000;background:#f8fafc;color:#17212b;border:1px solid #64748b;border-radius:10px;padding:12px;box-shadow:0 4px 20px #0003;font:13px system-ui';
     host.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><strong>CIVILIZAÇÃO V6 · laboratório</strong><button data-civ="fold">Recolher</button></div><section><p data-civ="status">Aguardando a fundação da cidade...</p><label><input type="checkbox" data-civ="auto"> Prefeito autônomo (edita o jogo)</label><p><button data-civ="detail">Baixar detalhado</button> <button data-civ="summary">Baixar resumo</button></p><p><button data-civ="save">Exportar estado CIV + cidade</button></p><div data-civ="metrics" style="white-space:pre-wrap;line-height:1.5"></div><canvas data-civ="chart" width="290" height="90" style="width:100%;background:#e2e8f0"></canvas><small>Azul: índice de mercado; verde: adaptativo. Moeda CIV separada da moeda municipal. GPU gráfica do Inkline; núcleo CIV em CPU.</small></section>';
     document.body.append(host);
     const $ = (name: string) => host.querySelector(`[data-civ="${name}"]`)! as HTMLElement;
@@ -964,7 +971,17 @@ function mountBrowser() {
     const auto = $('auto') as HTMLInputElement;
     auto.checked = autonomy;
     auto.addEventListener('change', () => { autonomy = auto.checked; });
-    button('fold', () => { const sec = host.querySelector('section')!; sec.hidden = !sec.hidden; $('fold').textContent = sec.hidden ? 'Abrir' : 'Recolher'; });
+    const section = host.querySelector('section')!;
+    section.id = 'civ6-content';
+    const fold = $('fold');
+    fold.setAttribute('aria-controls', section.id);
+    function setFold(closed: boolean) {
+        section.hidden = closed;
+        fold.textContent = closed ? 'Abrir' : 'Recolher';
+        fold.setAttribute('aria-expanded', String(!closed));
+    }
+    setFold(matchMedia('(max-width: 600px)').matches);
+    button('fold', () => setFold(!section.hidden));
     // Evita que o clique/scroll no painel seja interpretado como construção no mapa.
     for (const event of ['pointerdown', 'pointerup', 'wheel', 'click', 'keydown'])
         host.addEventListener(event, v => v.stopPropagation());
@@ -972,14 +989,15 @@ function mountBrowser() {
     button('detail', () => download('civ6_detalhado.txt', logs.join('\n')));
     button('summary', () => download('civ6_resumido.txt', reports.join('\n')));
     button('save', () => { try {
-        const town = (window as any).town as Town;
-        download('civ6_checkpoint.json', JSON.stringify({ version: 1, city: town.snapshot(), economy: e.checkpoint() }));
+        const town = getTown();
+        check(town, 'Aguarde a inicialização da cidade.');
+        download('civ6_checkpoint.json', JSON.stringify({ version: 1, city: town!.snapshot(), economy: e.checkpoint() }));
     }
     catch (err) {
         status(String(err));
     } });
-    let defs: Record<string, KindDef> | null = null;
-    load('/src/game/content/index.ts').then(m => { if (m.kinds)
+    let defs: Record<string, KindDef> | null = config.defs ?? null;
+    if (!defs) void load('/src/game/content/index.ts').then(m => { if (m.kinds)
         defs = m.kinds; }).catch(() => { status('Catálogo nativo não carregado; autonomia indisponível.'); });
     const history: {
         m: number;
@@ -999,10 +1017,10 @@ function mountBrowser() {
             ctx.lineTo(x, y); });
         ctx.stroke();
     } }
-    async function flush() { if (busy || !queue.length)
+    async function flush() { if (!remoteLogging || busy || !queue.length)
         return; busy = true; try {
         while (queue.length) {
-            const res = await fetch('/__civ6/log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Civ6-Token': config!.token }, body: JSON.stringify(queue[0]) });
+            const res = await fetch('/__civ6/log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Civ6-Token': config!.token! }, body: JSON.stringify(queue[0]) });
             if (!res.ok)
                 throw Error('HTTP ' + res.status);
             queue.shift();
@@ -1016,7 +1034,7 @@ function mountBrowser() {
         busy = false;
     } }
     setInterval(() => { try {
-        const t = (window as any).town as Town | undefined;
+        const t = getTown();
         if (!t?.snapshot)
             return;
         const s = t.snapshot();
@@ -1065,19 +1083,19 @@ function mountBrowser() {
             logs.shift();
             reports.shift();
         }
-        queue.push(record);
+        if (remoteLogging) queue.push(record);
         history.push({ m: r.market, a: r.adaptive });
         if (history.length > 100)
             history.shift();
         chart();
-        $('metrics').textContent = line + `\n\nAções em fila: ${commands.map(c => c.type).join(', ') || 'nenhuma'}\nA*: peso ${e.routeW.toFixed(3)}, pesquisa ${r.research}\nSessão: ${session}\nLogs completos em resultados-civ6/${session}/`;
+        $('metrics').textContent = line + `\n\nAções em fila: ${commands.map(c => c.type).join(', ') || 'nenhuma'}\nA*: peso ${e.routeW.toFixed(3)}, pesquisa ${r.research}\nSessão: ${session}\n${remoteLogging ? `Logs completos em resultados-civ6/${session}/` : 'Relatórios locais (últimos 1.000 dias). Use os botões para baixar.'}`;
         status('Conectado · observando a cidade real do jogo.');
         void flush();
     }
     catch (err) {
         status('Erro CIV: ' + String(err));
     } }, 1000);
-    setInterval(() => void flush(), 2500);
+    if (remoteLogging) setInterval(() => void flush(), 2500);
 }
 async function serve(a: Record<string, string>) {
     const vite = await load('vite'), fs = await load('node:fs'), path = await load('node:path'), cryptoN = await load('node:crypto');

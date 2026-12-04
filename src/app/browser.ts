@@ -144,6 +144,17 @@ const start = async () => {
     return
   }
   const runtime = made.value
+  if (import.meta.env.MODE === "pages") {
+    // Only the snapshot and normal edit queue, not the full development runtime.
+    Object.assign(window, { __CIV6_TOWN: {
+      snapshot: () => {
+        const saved = runtime.snapshot()
+        if (!saved.ok) throw new Error("Could not read the town snapshot")
+        return saved.value
+      },
+      edits
+    } })
+  }
   // In development, the page's console can reach the town: `town.edits.push(...)`, `town.interaction`, `town.shown`,
   // `town.snapshot()` (the world as plain data), and `town.advance(seconds)` to fast-forward the simulation.
   if (import.meta.env.DEV) {
