@@ -1,13 +1,15 @@
+import { Command } from "@typeonce/ritmo"
 import { buildingDraft, houseDraft, houseStart, parkDraft, roadDraft, rockDraft, RoleParts, rolesOf, StartParts, startOf, treeDraft, waterDraft } from "../../world/archetypes.ts"
 import * as Random from "@typeonce/ritmo/Random"
 import { amounts, builtCost, goodIds, nextUpgrade, RESERVE_MAX, TAX_STEPS, stepsOf, total, type Amounts, type GoodId, type Kind, type ParkPiece, type Upgrade } from "../../content/index.ts"
 import { canPlace, cellsOf, GridBuilder, ownerAt, useAt } from "../../world/grid.ts"
 import { inside } from "../../world/iso.ts"
 import { generate } from "../../world/mapgen.ts"
-import { Road, Water, Tree } from "../../schema.ts"
+import type { EntityId } from "@typeonce/ritmo/Entity"
+import { Road, Root, Water, Tree } from "../../schema.ts"
 import { Appeal, Building, Tile, Census, Charter, Chronicle, Crown, Fate, Fires, Game, Guide, Rules, History, House, Inventory, Land, Ledger, Market, Mood, Pantry, Park, Paved, Paused, Policy, Rising, Rng, Rock, Service, Site, Status, Stock, Storage, Time, TownHall, Toast, Treasury, Upgraded, Works, Edits, Selection } from "../../schema.ts"
 import { salvageOf, withWorks } from "../../rules/salvage.ts"
-import { elapsed, rollWinters, termTicks, TileRead, useOf, write } from "../shared.ts"
+import { byId, elapsed, rollWinters, termTicks, TileRead, useOf, write } from "../shared.ts"
 import type { Lock, Notice } from "../../said.ts"
 import type { Rules as RuleInputs } from "../../rules/config.ts"
 import { crownGap, foundedFate } from "../term/index.ts"
@@ -76,11 +78,11 @@ export const ApplyEdits = Game.System(
     },
     events: { toast: Game.System.writeEvent(Toast), selection: Game.System.writeEvent(Selection) },
     services: { edits: Game.System.service(Edits), rules: Game.System.service(Rules) },
-    commands: Game.System.commands(
-      Game.System.spawns(Building, House, Road, Park, Water, Tree, Rock),
-      Game.System.inserts(...StartParts, ...RoleParts, Paved, Paused, Works, TownHall, Status, Inventory),
-      Game.System.removes(Paused),
-      Game.System.despawns(Tile)
+    commands: Command.allow(
+      Command.spawns(Building, House, Road, Park, Water, Tree, Rock),
+      Command.inserts(...StartParts, ...RoleParts, Paved, Paused, Works, TownHall, Status, Inventory),
+      Command.removes(Paused),
+      Command.despawns(Tile)
     )
   },
   ({ queries, resources, events, services, commands }) => {
@@ -90,15 +92,16 @@ export const ApplyEdits = Game.System(
     const queued = services.edits.snapshot()
     if (queued.length === 0) return
     const grid = new GridBuilder(resources.land.get().mask)
-    const rows = queries.tiles.each()
-    type Id = (typeof rows)[number]["id"]
+    const rows = byId(queries.tiles.each())
+    type Id = EntityId<typeof Root>
     const entities = new Map<number, Id>()
-    const { data: tiles } = queries.tiles
-    for (const entity of rows) {
-      grid.claim(tiles.tile.get(entity), entity.id, useOf(entity, tiles))
-      entities.set(entity.id, entity.id)
+    for (const { batch, i } of rows) {
+      const entity = batch.entities[i]!
+      grid.claim(batch.tile[i]!, entity, useOf(batch))
+      entities.set(entity, entity)
     }
-    const halls = new Set<number>(queries.halls.each().map((row) => row.id))
+    const halls = new Set<number>()
+    for (const { count, entities: ids } of queries.halls.each()) for (let i = 0; i < count; i++) halls.add(ids[i]!)
     let coins = resources.treasury.get().coins
     // Works begun in this step: they are in the world only once it ends, so a second click on the same building is refused here.
     const begun = new Set<number>()
@@ -115,16 +118,15 @@ export const ApplyEdits = Game.System(
       coins -= cost.coins
       for (const [g, n] of Object.entries(cost.materials)) left[g] = (left[g] ?? 0) - (n ?? 0)
     }
-    const { data: stores } = queries.stores
     /** Takes goods out of storage at once, fullest first. */
     const take = (materials: Partial<Record<string, number>>) => {
       for (const [g, n] of Object.entries(materials) as Array<[keyof Amounts, number]>) {
         let owed = n
-        for (const store of [...queries.stores.each()].sort((a, b) => stores.inventory.get(b).stock[g] - stores.inventory.get(a).stock[g])) {
+        for (const { batch, i } of byId(queries.stores.each()).sort((a, b) => b.batch.inventory[b.i]!.stock[g] - a.batch.inventory[a.i]!.stock[g])) {
           if (owed <= 0) break
-          const inv = stores.inventory.get(store)
+          const inv = batch.inventory[i]!
           const n = Math.min(owed, inv.stock[g])
-          stores.inventory.set(store, { ...inv, stock: { ...inv.stock, [g]: inv.stock[g] - n } })
+          batch.inventory[i] = { ...inv, stock: { ...inv.stock, [g]: inv.stock[g] - n } }
           owed -= n
         }
       }
@@ -134,11 +136,11 @@ export const ApplyEdits = Game.System(
       let lost = 0
       for (const [g, n] of Object.entries(materials) as Array<[keyof Amounts, number]>) {
         let owed = n
-        for (const store of [...queries.stores.each()].sort((a, b) => stores.inventory.get(a).stock[g] - stores.inventory.get(b).stock[g])) {
+        for (const { batch, i } of byId(queries.stores.each()).sort((a, b) => a.batch.inventory[a.i]!.stock[g] - b.batch.inventory[b.i]!.stock[g])) {
           if (owed <= 0) break
-          const inv = stores.inventory.get(store)
+          const inv = batch.inventory[i]!
           const k = Math.max(0, Math.min(owed, inv.cap - inv.stock[g]))
-          if (k > 0) stores.inventory.set(store, { ...inv, stock: { ...inv.stock, [g]: inv.stock[g] + k } })
+          if (k > 0) batch.inventory[i] = { ...inv, stock: { ...inv.stock, [g]: inv.stock[g] + k } }
           left[g] = (left[g] ?? 0) + k
           owed -= k
         }
@@ -234,7 +236,8 @@ export const ApplyEdits = Game.System(
         }
         case "pave": {
           // Stone comes out of storage at once, fullest first.
-          const paved = new Set<number>(queries.paved.each().map((row) => row.id))
+          const paved = new Set<number>()
+          for (const { count, entities: ids } of queries.paved.each()) for (let i = 0; i < count; i++) paved.add(ids[i]!)
           let short: Notice | null = null
           let stone = 0
           for (const cell of edit.cells) {
@@ -256,19 +259,20 @@ export const ApplyEdits = Game.System(
         case "ground": {
           // Park needs no road: it is laid at once, its materials straight out of storage.
           const piece = grounds[edit.ground]
-          const { data: park } = queries.parks
-          const parks = new Map(queries.parks.each().map((row) => [row.id as number, row] as const))
+          const { parks } = queries
           let short: Notice | null = null
           const spent: Record<string, number> = {}
           for (const cell of edit.cells) {
             const tile = { ...cell, size: 1 }
-            const relay = useAt(grid.value(), cell.x, cell.y) === "park" ? parks.get(ownerAt(grid.value(), cell.x, cell.y)) : undefined
-            if (relay ? park.park.get(relay).ground === edit.ground : !canPlace(grid.value(), tile)) continue
+            const owner = useAt(grid.value(), cell.x, cell.y) === "park" ? entities.get(ownerAt(grid.value(), cell.x, cell.y)) : undefined
+            const found = owner === undefined ? undefined : parks.get(owner)
+            const relay = found?.ok ? found.value : undefined
+            if (relay ? parks.read(relay, "park").ground === edit.ground : !canPlace(grid.value(), tile)) continue
             short = afford(piece.cost)
             if (short) break
             pay(piece.cost)
             for (const [g, n] of Object.entries(piece.cost.materials)) spent[g] = (spent[g] ?? 0) + (n ?? 0)
-            if (relay) park.park.set(relay, { ...park.park.get(relay), ground: edit.ground })
+            if (relay) parks.write(relay, "park", { ...parks.read(relay, "park"), ground: edit.ground })
             else {
               const id = place(tile, "park", () => commands.spawn(parkDraft(cell, edit.ground)))
               queuedHere.set(id, () => commands.despawn(id))
@@ -284,15 +288,14 @@ export const ApplyEdits = Game.System(
             events.toast.emit({ _tag: "pieceLocked", prop: edit.prop })
             break
           }
-          const row = useAt(grid.value(), edit.cell.x, edit.cell.y) === "park"
-            ? queries.parks.each().find((r) => r.id === ownerAt(grid.value(), edit.cell.x, edit.cell.y))
-            : undefined
-          if (!row) {
+          const owner = useAt(grid.value(), edit.cell.x, edit.cell.y) === "park" ? entities.get(ownerAt(grid.value(), edit.cell.x, edit.cell.y)) : undefined
+          const found = owner === undefined ? undefined : queries.parks.get(owner)
+          if (!found?.ok) {
             events.toast.emit({ _tag: "parkFirst" })
             break
           }
-          const { data: park } = queries.parks
-          if (park.park.get(row).prop === edit.prop) break
+          const row = found.value
+          if (queries.parks.read(row, "park").prop === edit.prop) break
           const short = afford(piece.cost)
           if (short) {
             events.toast.emit(short)
@@ -300,7 +303,7 @@ export const ApplyEdits = Game.System(
           }
           pay(piece.cost)
           take(piece.cost.materials)
-          park.park.set(row, { ...park.park.get(row), prop: edit.prop })
+          queries.parks.write(row, "park", { ...queries.parks.read(row, "park"), prop: edit.prop })
           break
         }
         case "remove": {
@@ -311,7 +314,7 @@ export const ApplyEdits = Game.System(
           // A rock goes only once it is quarried down to a worked face, and gives nothing more after.
           if (use === "rock") {
             const rock = queries.rocks.get(owner)
-            if (!rock.ok || queries.rocks.data.rock.get(rock.value).amount > 1) {
+            if (!rock.ok || queries.rocks.read(rock.value, "rock").amount > 1) {
               events.toast.emit({ _tag: "rockUnworked" })
               break
             }
@@ -321,26 +324,26 @@ export const ApplyEdits = Game.System(
             break
           }
           // A park's furnishing goes before its ground.
-          const { data: park } = queries.parks
-          const furnished = use === "park" ? queries.parks.each().find((r) => r.id === owner && park.park.get(r).prop !== "none") : undefined
+          const ground = use === "park" ? queries.parks.get(owner) : undefined
+          const furnished = ground?.ok && queries.parks.read(ground.value, "park").prop !== "none" ? ground.value : undefined
           if (furnished) {
-            park.park.set(furnished, { ...park.park.get(furnished), prop: "none" })
+            queries.parks.write(furnished, "park", { ...queries.parks.read(furnished, "park"), prop: "none" })
             break
           }
           // A building or a home: a fee, and part of its materials back (a site's, all of it).
           const built = queries.built.get(owner)
-          const { data: was } = queries.built
-          if (built.ok && (was.building.has(built.value) || was.house.has(built.value))) {
-            const b = was.building.get(built.value)
-            const own = salvageOf(b ? builtCost(kinds[b.kind], was.upgraded.get(built.value)?.level ?? 0) : home.cost, was.site.get(built.value)?.owed ?? null, rules)
-            const s = b ? withWorks(own, kinds[b.kind], was.works.get(built.value), rules) : own
+          const was = queries.built
+          if (built.ok && (was.read(built.value, "building") !== undefined || was.read(built.value, "house") !== undefined)) {
+            const b = was.read(built.value, "building")
+            const own = salvageOf(b ? builtCost(kinds[b.kind], was.read(built.value, "upgraded")?.level ?? 0) : home.cost, was.read(built.value, "site")?.owed ?? null, rules)
+            const s = b ? withWorks(own, kinds[b.kind], was.read(built.value, "works"), rules) : own
             if (s.fee > 0 && coins < s.fee) {
               events.toast.emit({ _tag: "salvageFee", fee: s.fee })
               break
             }
             coins -= s.fee
             const lost = stash(s.back)
-            if (s.fee !== 0 || Object.keys(s.back).length > 0) events.toast.emit({ _tag: "pulledDown", cancelled: was.site.has(built.value), salvage: s, lost })
+            if (s.fee !== 0 || Object.keys(s.back).length > 0) events.toast.emit({ _tag: "pulledDown", cancelled: was.read(built.value, "site") !== undefined, salvage: s, lost })
           }
           // A building's walkers and a farm's fields are its children, and go with it.
           const gone = queries.tiles.get(owner)
@@ -373,9 +376,9 @@ export const ApplyEdits = Game.System(
           // A building stops work; a home is closed, and stands empty (see `Households`).
           const id = entities.get(owner)
           const row = id === undefined ? undefined : queries.built.get(id)
-          const { data: built } = queries.built
-          if (!row?.ok || halls.has(owner) || built.site.has(row.value) || built.paused.has(row.value) === edit.on) break
-          if (!built.building.has(row.value) && !built.house.has(row.value)) break
+          const built = queries.built
+          if (!row?.ok || halls.has(owner) || built.read(row.value, "site") !== undefined || (built.read(row.value, "paused") !== undefined) === edit.on) break
+          if (built.read(row.value, "building") === undefined && built.read(row.value, "house") === undefined) break
           if (edit.on) commands.insert(row.value, [Paused, {}])
           else commands.remove(row.value, Paused)
           break
@@ -388,11 +391,11 @@ export const ApplyEdits = Game.System(
             break
           }
           let owed = c.amount
-          for (const store of [...queries.stores.each()].sort((a, b) => stores.inventory.get(b).stock[c.good] - stores.inventory.get(a).stock[c.good])) {
+          for (const { batch, i } of byId(queries.stores.each()).sort((a, b) => b.batch.inventory[b.i]!.stock[c.good] - a.batch.inventory[a.i]!.stock[c.good])) {
             if (owed <= 0) break
-            const inv = stores.inventory.get(store)
+            const inv = batch.inventory[i]!
             const take = Math.min(owed, inv.stock[c.good])
-            stores.inventory.set(store, { ...inv, stock: { ...inv.stock, [c.good]: inv.stock[c.good] - take } })
+            batch.inventory[i] = { ...inv, stock: { ...inv.stock, [c.good]: inv.stock[c.good] - take } }
             owed -= take
           }
           left[c.good] = (left[c.good] ?? 0) - c.amount
@@ -431,11 +434,11 @@ export const ApplyEdits = Game.System(
           const id = entities.get(ownerAt(grid.value(), edit.cell.x, edit.cell.y))
           const row = id === undefined ? undefined : queries.upgradable.get(id)
           if (!row?.ok) break
-          const { data } = queries.upgradable
-          const kind = kinds[data.building.get(row.value).kind]
-          const level = data.upgraded.get(row.value)?.level ?? 0
+          const data = queries.upgradable
+          const kind = kinds[data.read(row.value, "building").kind]
+          const level = data.read(row.value, "upgraded")?.level ?? 0
           const up = nextUpgrade(kind, level)
-          if (!up || data.works.has(row.value) || begun.has(row.value.id) || data.site.has(row.value) || data.rising.has(row.value)) break
+          if (!up || data.read(row.value, "works") !== undefined || begun.has(row.value) || data.read(row.value, "site") !== undefined || data.read(row.value, "rising") !== undefined) break
           const next = (level + 1) as 1 | 2
           const blocked = upgradeBlock(up, resources.fate.get().rank)
           if (blocked !== null) {
@@ -447,7 +450,7 @@ export const ApplyEdits = Game.System(
             break
           }
           coins -= up.cost.coins
-          begun.add(row.value.id)
+          begun.add(row.value)
           const owed = amounts(up.cost.materials)
           commands.insert(row.value, [Works, { owed, total: total(owed), done: 0, level: next }])
           write(resources.chronicle, t, { _tag: "worksBegin", kind: kind.id, level: next })
@@ -467,7 +470,7 @@ export const ApplyEdits = Game.System(
           resources.policy.update((p) => ({ ...p, reserve: Math.max(0, Math.min(RESERVE_MAX, Math.round(edit.amount))) }))
           break
         case "newTown": {
-          for (const entity of rows) commands.despawn(entity)
+          for (const { batch, i } of rows) commands.despawn(batch.entities[i]!)
           for (const drop of queuedHere.values()) drop()
           queuedHere.clear()
           entities.clear()

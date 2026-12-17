@@ -20,10 +20,11 @@ export const SumStock = Game.System(
   { queries: { stores: StoresRead }, resources: { stock: Game.System.writeResource(Stock) } },
   ({ queries, resources }) => {
     const sum: Record<string, number> = { ...amounts({}) }
-    for (const entity of queries.stores.each()) {
-      const s = queries.stores.data.inventory.get(entity).stock
-      for (const g of goodIds) sum[g] = (sum[g] ?? 0) + s[g]
-    }
+    for (const { count, inventory } of queries.stores.each())
+      for (let i = 0; i < count; i++) {
+        const s = inventory[i]!.stock
+        for (const g of goodIds) sum[g] = (sum[g] ?? 0) + s[g]
+      }
     resources.stock.set(sum as Amounts)
   }
 )
@@ -51,25 +52,29 @@ export const CountStock = Game.System(
   },
   ({ queries, resources }) => {
     const sum: Record<string, number> = { ...amounts({}) }
-    for (const entity of queries.stores.each()) {
-      const s = queries.stores.data.inventory.get(entity).stock
-      for (const g of goodIds) sum[g] = (sum[g] ?? 0) + s[g]
-    }
+    for (const { count, inventory } of queries.stores.each())
+      for (let i = 0; i < count; i++) {
+        const s = inventory[i]!.stock
+        for (const g of goodIds) sum[g] = (sum[g] ?? 0) + s[g]
+      }
     resources.stock.set(sum as Amounts)
 
     const held: Record<string, number> = { ...amounts({}) }
-    for (const entity of queries.shelves.each()) {
-      const s = queries.shelves.data.inventory.get(entity).stock
-      for (const g of goodIds) held[g] = held[g]! + s[g]
-    }
-    for (const entity of queries.baskets.each()) {
-      const b = queries.baskets.data.roam.get(entity).basket
-      for (const g of goodIds) held[g] = held[g]! + b[g]
-    }
-    for (const entity of queries.crates.each()) {
-      const e = queries.crates.data.errand.get(entity)
-      held[e.good] = held[e.good]! + e.count
-    }
+    for (const { count, inventory } of queries.shelves.each())
+      for (let i = 0; i < count; i++) {
+        const s = inventory[i]!.stock
+        for (const g of goodIds) held[g] = held[g]! + s[g]
+      }
+    for (const { count, roam } of queries.baskets.each())
+      for (let i = 0; i < count; i++) {
+        const b = roam[i]!.basket
+        for (const g of goodIds) held[g] = held[g]! + b[g]
+      }
+    for (const { count, errand } of queries.crates.each())
+      for (let i = 0; i < count; i++) {
+        const e = errand[i]!
+        held[e.good] = held[e.good]! + e.count
+      }
     const tick = resources.time.get().step
     const charter = resources.charter.get()
     const town = `${charter.seed}:${charter.founded}`

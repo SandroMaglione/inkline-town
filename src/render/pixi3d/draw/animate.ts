@@ -4,6 +4,7 @@
  * troubles; walkers along their routes with what they carry; trees and
  * fields growing; rocks worked down; fish where the water would give a catch.
  */
+import { Query } from "@typeonce/ritmo"
 import { CONDITION_MAX, condition as wear, goodIds, home, kinds, RESTOCK_TICKS, risk, RISK_MAX, total } from "../../../game/content/index.ts"
 import { CELL_STEPS } from "../../../game/schedule.ts"
 import { Appeal, Errand, Field, Game, Grid, Rescue, Roam, Rock, Route, Tile, Time, Tree, Water, type GridValue } from "../../../game/schema.ts"
@@ -60,6 +61,9 @@ const walkerAt = (route: { readonly cells: ReadonlyArray<Point>; readonly index:
   }
 }
 
+/** Rows in the order things were placed (`rows()` hands them out by set of components), so the outcrops and the fish come out the same. */
+const byPlacement = <R extends { readonly id: number }>(rows: ReadonlyArray<R>): ReadonlyArray<R> => [...rows].sort((l, r) => l.id - r.id)
+
 /** Neighbouring rocks drawn as one outcrop, formed again only when a rock runs out (or the land changes). */
 const rockShapes: { key: string; parts: Map<number, RockPart> } = { key: "", parts: new Map() }
 
@@ -105,117 +109,119 @@ export const Animate = Game.System(
     const dt = services.clock.deltaSeconds
     // Fish where the water would give a catch now; none where it rests after one.
     const tick = resources.time.get().step
-    const water = queries.water.data
-    services.stage.setFish(queries.water.each().filter((entity) => tick - water.water.get(entity).fished >= RESTOCK_TICKS).map((entity) => water.tile.get(entity)))
+    const fish: Array<TileLike> = []
+    for (const { values } of byPlacement(Query.rows(queries.water))) if (tick - values.water.fished >= RESTOCK_TICKS) fish.push(values.tile)
+    services.stage.setFish(fish)
 
-    const building = queries.buildings.data
-    for (const entity of queries.buildings.each()) {
-      const kind = kinds[building.building.get(entity).kind]
-      const status = building.status.get(entity)
-      // An upgrade the town needs now, and can make (see `upgradesWanted`).
-      const upgradable = services.shown.scene.wanted.has(entity.id)
-      const recipe = building.recipe.get(entity)
-      const walkers = building.walkers.get(entity)?.length ?? 0
-      const worn = (building.condition.get(entity)?.value ?? CONDITION_MAX) < wear.worn
-      const r = building.risk.get(entity)
-      services.buildingNodes.get(entity.id)?.update(
-        {
-          alert: alertOf(r ? { fire: r.fire, health: 0, order: 0 } : undefined, false, worn),
-          burning: building.burning.has(entity),
-          worn,
-          effects: {
-            wear: 1-(building.condition.get(entity)?.value??CONDITION_MAX)/CONDITION_MAX,
-            fireRisk: hazardStrength(r?.fire??0,risk.warn,RISK_MAX)
-          },
-          working: status === "working",
-          tint: services.shown.scene.tints.get(entity.id),
-          problem: problemOf(kind, status) !== null,
-          build: buildOf(building.site.get(entity), building.rising.get(entity)),
-          beat: recipe ? recipe.made : building.service.get(entity) ? walkers : 0,
-          doors: doorsOf(grid, building.tile.get(entity)),
-          site: siteShare(building.site.get(entity)),
-          level: building.upgraded.get(entity)?.level ?? 0,
-          works: worksShare(building.works.get(entity)),
-          upgradable
-        },
-        dt,
-        emphasis(entity.id)
-      )
-    }
-    const house = queries.houses.data
-    for (const entity of queries.houses.each()) {
-      const tile = house.tile.get(entity)
-      const worn = (house.condition.get(entity)?.value ?? CONDITION_MAX) < wear.worn
-      const desirability = appealAt(cells, tile.x, tile.y)
-      services.houseNodes
-        .get(entity.id)
-        ?.update(
+    for (const { count, entities, building, status: statuses, recipe: recipes, walkers: walking, condition, risk: risks, burning, site, rising, service, tile, upgraded, works } of queries.buildings.each())
+      for (let i = 0; i < count; i++) {
+        const id = entities[i]!
+        const kind = kinds[building[i]!.kind]
+        const status = statuses[i]!
+        // An upgrade the town needs now, and can make (see `upgradesWanted`).
+        const upgradable = services.shown.scene.wanted.has(id)
+        const recipe = recipes?.[i]
+        const walkers = walking?.[i]?.length ?? 0
+        const value = condition?.[i]!.value ?? CONDITION_MAX
+        const worn = value < wear.worn
+        const r = risks?.[i]
+        services.buildingNodes.get(id)?.update(
           {
-            tier: house.house.get(entity).tier,
-            build: buildOf(house.site.get(entity), house.rising.get(entity)),
-            doors: doorsOf(grid, tile),
-            site: siteShare(house.site.get(entity)),
-            alert: house.site.has(entity) ? null : alertOf(house.risk.get(entity), house.sick.has(entity), worn),
-            burning: house.burning.has(entity),
+            alert: alertOf(r ? { fire: r.fire, health: 0, order: 0 } : undefined, false, worn),
+            burning: burning !== undefined,
             worn,
             effects: {
-              wear: Math.max(desirability<0?0.55:0,1-(house.condition.get(entity)?.value??CONDITION_MAX)/CONDITION_MAX),
-              fireRisk: hazardStrength(house.risk.get(entity)?.fire??0,risk.warn,RISK_MAX),
-              health: hazardStrength(house.risk.get(entity)?.health??0,risk.warn,RISK_MAX),
-              order: hazardStrength(house.risk.get(entity)?.order??0,risk.warn,RISK_MAX),
-              sick: Number(house.sick.has(entity))
+              wear: 1-value/CONDITION_MAX,
+              fireRisk: hazardStrength(r?.fire??0,risk.warn,RISK_MAX)
             },
-            band: desirability < 0 ? "poor" : desirability >= home.tiers[2].appeal ? "fine" : "plain",
-            closed: house.closed.has(entity),
-            tint: services.shown.scene.tints.get(entity.id)
+            working: status === "working",
+            tint: services.shown.scene.tints.get(id),
+            problem: problemOf(kind, status) !== null,
+            build: buildOf(site?.[i], rising?.[i]),
+            beat: recipe ? recipe.made : service ? walkers : 0,
+            doors: doorsOf(grid, tile[i]!),
+            site: siteShare(site?.[i]),
+            level: upgraded?.[i]!.level ?? 0,
+            works: worksShare(works?.[i]),
+            upgradable
           },
-          emphasis(entity.id)
+          dt,
+          emphasis(id)
         )
-    }
-    for (const entity of queries.ruins.each()) services.ruinNodes.get(entity.id)?.update(emphasis(entity.id))
-    const walker = queries.walkers.data
-    for (const entity of queries.walkers.each()) {
-      const p = walkerAt(walker.route.get(entity))
-      const errand = walker.errand.get(entity)
-      const roam = walker.roam.get(entity)
-      const load: Load = errand
-        ? { kind: "cart", good: errand.good, count: !errand.back || errand.count > 0 ? errand.count : 0 }
-        : walker.rescue.get(entity)
-          ? { kind: "service", role: "firefighter" }
-        : roam?.service === "fire"
-          ? { kind: "service", role: "watchman" }
-        : roam?.service === "health"
-          ? { kind: "service", role: "physician" }
-        : roam?.service === "order"
-          ? { kind: "service", role: "constable" }
-        : roam?.service === "repair"
-          ? { kind: "service", role: "builder" }
-        : roam?.service === "faith"
-          ? { kind: "bell" }
-          : roam && total(roam.basket) > 0
-            ? { kind: "basket", goods: goodIds.filter((g) => roam.basket[g] > 0) }
-            : { kind: "none" }
-      services.walkerNodes.get(entity.id)?.update(p.x, p.y, p.dir, p.phase, load)
-    }
-    const tree = queries.trees.data
-    for (const entity of queries.trees.each())
-      services.treeNodes.get(entity.id)?.update(tree.tree.get(entity).growth, emphasis(entity.id))
+      }
+    for (const { count, entities, tile: tiles, house, condition, site, rising, risk: risks, sick, burning, closed } of queries.houses.each())
+      for (let i = 0; i < count; i++) {
+        const id = entities[i]!
+        const tile = tiles[i]!
+        const value = condition?.[i]!.value ?? CONDITION_MAX
+        const worn = value < wear.worn
+        const desirability = appealAt(cells, tile.x, tile.y)
+        const r = risks?.[i]
+        services.houseNodes
+          .get(id)
+          ?.update(
+            {
+              tier: house[i]!.tier,
+              build: buildOf(site?.[i], rising?.[i]),
+              doors: doorsOf(grid, tile),
+              site: siteShare(site?.[i]),
+              alert: site ? null : alertOf(r, sick !== undefined, worn),
+              burning: burning !== undefined,
+              worn,
+              effects: {
+                wear: Math.max(desirability<0?0.55:0,1-value/CONDITION_MAX),
+                fireRisk: hazardStrength(r?.fire??0,risk.warn,RISK_MAX),
+                health: hazardStrength(r?.health??0,risk.warn,RISK_MAX),
+                order: hazardStrength(r?.order??0,risk.warn,RISK_MAX),
+                sick: Number(sick !== undefined)
+              },
+              band: desirability < 0 ? "poor" : desirability >= home.tiers[2].appeal ? "fine" : "plain",
+              closed: closed !== undefined,
+              tint: services.shown.scene.tints.get(id)
+            },
+            emphasis(id)
+          )
+      }
+    for (const { count, entities } of queries.ruins.each()) for (let i = 0; i < count; i++) services.ruinNodes.get(entities[i]!)?.update(emphasis(entities[i]!))
+    for (const { count, entities, route, errand: errands, roam: roams, rescue } of queries.walkers.each())
+      for (let i = 0; i < count; i++) {
+        const p = walkerAt(route[i]!)
+        const errand = errands?.[i]
+        const roam = roams?.[i]
+        const load: Load = errand
+          ? { kind: "cart", good: errand.good, count: !errand.back || errand.count > 0 ? errand.count : 0 }
+          : rescue
+            ? { kind: "service", role: "firefighter" }
+          : roam?.service === "fire"
+            ? { kind: "service", role: "watchman" }
+          : roam?.service === "health"
+            ? { kind: "service", role: "physician" }
+          : roam?.service === "order"
+            ? { kind: "service", role: "constable" }
+          : roam?.service === "repair"
+            ? { kind: "service", role: "builder" }
+          : roam?.service === "faith"
+            ? { kind: "bell" }
+            : roam && total(roam.basket) > 0
+              ? { kind: "basket", goods: goodIds.filter((g) => roam.basket[g] > 0) }
+              : { kind: "none" }
+        services.walkerNodes.get(entities[i]!)?.update(p.x, p.y, p.dir, p.phase, load)
+      }
+    for (const { count, entities, tree } of queries.trees.each())
+      for (let i = 0; i < count; i++) services.treeNodes.get(entities[i]!)?.update(tree[i]!.growth, emphasis(entities[i]!))
     // Neighbouring rocks are drawn as one big outcrop; the blocks are formed again only when a rock runs out (or the land changes).
-    const rocks = queries.rocks.each()
-    const rock = queries.rocks.data
-    const rockKey = `${rocks.length}:${rocks.reduce((n, entity) => n + entity.id, 0)}`
+    const rocks = byPlacement(Query.rows(queries.rocks))
+    const rockKey = `${rocks.length}:${rocks.reduce((n, { id }) => n + id, 0)}`
     if (rockKey !== rockShapes.key) {
       rockShapes.key = rockKey
-      rockShapes.parts = rockBlocks(rocks.map((entity) => ({ id: entity.id, ...rock.tile.get(entity), ore: rock.rock.get(entity).ore })))
+      rockShapes.parts = rockBlocks(rocks.map(({ id, values }) => ({ id, ...values.tile, ore: values.rock.ore })))
     }
-    const amounts = new Map<number, number>(rocks.map((entity) => [entity.id, rock.rock.get(entity).amount]))
-    for (const entity of rocks) {
-      const r = rock.rock.get(entity)
-      const part = rockShapes.parts.get(entity.id)
-      if (!part || !part.draws) services.rockNodes.get(entity.id)?.update(r.ore, r.amount, part ? 0 : 1, part ? 0 : 1)
-      else services.rockNodes.get(entity.id)?.update(r.ore, part.members.reduce((n, id) => n + (amounts.get(id) ?? 0), 0) / part.members.length, part.w, part.h)
+    const amounts = new Map<number, number>(rocks.map(({ id, values }) => [id, values.rock.amount]))
+    for (const { id, values: { rock: r } } of rocks) {
+      const part = rockShapes.parts.get(id)
+      if (!part || !part.draws) services.rockNodes.get(id)?.update(r.ore, r.amount, part ? 0 : 1, part ? 0 : 1)
+      else services.rockNodes.get(id)?.update(r.ore, part.members.reduce((n, member) => n + (amounts.get(member) ?? 0), 0) / part.members.length, part.w, part.h)
     }
-    const field = queries.fields.data
-    for (const entity of queries.fields.each()) services.fieldNodes.get(entity.id)?.update(field.field.get(entity).growth)
+    for (const { count, entities, field } of queries.fields.each()) for (let i = 0; i < count; i++) services.fieldNodes.get(entities[i]!)?.update(field[i]!.growth)
   }
 )

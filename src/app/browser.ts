@@ -6,7 +6,7 @@
  * loop: the simulation on a fixed step, then the view and the renderer once
  * a frame.
  */
-import { FixedLoop, HostClock, Result } from "@typeonce/ritmo"
+import { Debug, FixedLoop, HostClock, Result, Snapshot } from "@typeonce/ritmo"
 import { Effect } from "effect"
 import { BrowserHostClock } from "@typeonce/ritmo-browser"
 
@@ -136,7 +136,7 @@ const start = async () => {
     resources: blankResources(),
     saves,
     // Dev builds carry the debug handle, for the replay recorder.
-    debug: import.meta.env.DEV ? { hostClock } : undefined
+    debug: import.meta.env.DEV ? Debug.enable({ hostClock }) : undefined
   })
   if (!made.ok) {
     mount.textContent = t.page.fatal.start(JSON.stringify(made.error))
@@ -154,7 +154,7 @@ const start = async () => {
       }
     }
     const snapshot = () => {
-      const saved = runtime.snapshot()
+      const saved = Snapshot.save(runtime)
       if (!saved.ok) throw new Error(`The town could not be saved: ${JSON.stringify(saved.error)}`)
       return saved.value
     }
@@ -184,9 +184,9 @@ const start = async () => {
   // Saves are Effect programs over the browser's storage and this town (see `save.ts`);
   // loading validates every component before touching the world.
   const world: World["Service"] = {
-    snapshot: () => runtime.snapshot(),
+    snapshot: () => Snapshot.save(runtime),
     restore: (data) => {
-      const restored = runtime.restore(data)
+      const restored = Snapshot.restore(runtime, data)
       if (restored.ok) resetPresentation()
       return restored.ok ? null : restored.error._tag
     },

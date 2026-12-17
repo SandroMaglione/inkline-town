@@ -7,7 +7,9 @@
  * first asked.
  */
 import type { Descriptor } from "@typeonce/ritmo"
-import type { Query, QueryData, QueryEntity } from "@typeonce/ritmo/Query"
+import * as QueryModule from "@typeonce/ritmo/Query"
+import type { Query, QueryRow, QueryValues } from "@typeonce/ritmo/Query"
+import type { QueryIteration } from "@typeonce/ritmo/System"
 
 import { buildingSource, homeSource, landSource, parkSources, parksOf, type AppealSource, type ParkCell, type ParkValue } from "../game/world/appeal.ts"
 import { condition as wear, CONDITION_MAX, type KindId } from "../game/content/index.ts"
@@ -64,24 +66,18 @@ const RockRead = Game.Query({ selection: { tile: Game.Query.read(Tile), rock: Ga
 const PavedRead = Game.Query({ selection: { tile: Game.Query.read(Tile) }, with: [Road, Paved] })
 
 /**
- * One entity of a frame query, its values read once when the frame is taken:
- * an optional slot is `undefined` when the entity lacks the component. Plain
- * values, so a row stays readable after the run (a query's `data` does not).
+ * One entity of a frame query, its values read once when the frame is taken
+ * (`queries.x.rows()`): an optional slot is `undefined` when the entity lacks
+ * the component. Plain values, so a row stays readable after the run.
  */
 type Row<Q extends Query.Any> = {
-  readonly entity: QueryEntity<typeof Game.schema, Q>
-  readonly data: { readonly [K in keyof QueryData<Q>]: ReturnType<QueryData<Q>[K]["get"]> }
+  readonly entity: { readonly id: QueryRow<Q>["id"] }
+  readonly data: QueryValues<Q>
 }
-type FrameQuery<Q extends Query.Any> = { each(): ReadonlyArray<QueryEntity<typeof Game.schema, Q>>; readonly data: QueryData<Q> }
-const rowsOf = <Q extends Query.Any>(query: FrameQuery<Q>): Array<Row<Q>> => {
-  const slots: QueryData<Q> = query.data
-  const names = Object.keys(slots) as Array<keyof QueryData<Q>>
-  return query.each().map((entity) => {
-    const data = {} as { -readonly [K in keyof QueryData<Q>]: ReturnType<QueryData<Q>[K]["get"]> }
-    for (const name of names) data[name] = slots[name].get(entity) as ReturnType<QueryData<Q>[typeof name]["get"]>
-    return { entity, data }
-  })
-}
+type FrameQuery<Q extends Query.Any> = QueryIteration<Q>
+/** A query's rows in the order things were placed (Ritmo hands them out by set of components): the panels, hit boxes and alerts list them so. */
+const rowsOf = <Q extends Query.Any>(query: FrameQuery<Q>): Array<Row<Q>> =>
+  QueryModule.rows(query).map(({ id, values }) => ({ entity: { id }, data: values })).sort((l, r) => l.entity.id - r.entity.id)
 export type BuildingRow = Row<typeof BuildingRead>
 export type HouseRow = Row<typeof HouseRead>
 export type RuinRow = Row<typeof RuinRead>

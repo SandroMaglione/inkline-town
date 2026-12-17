@@ -1,8 +1,10 @@
+import { Command } from "@typeonce/ritmo"
 import { every } from "../../content/index.ts"
 import { wildTreeSpots, canSeedTree } from "../../rules/land.ts"
 import * as Random from "@typeonce/ritmo/Random"
 import { treeDraft } from "../../world/archetypes.ts"
 import { Game, Rules, Grid, Rng, Tile, Time, Tree } from "../../schema.ts"
+import { byId } from "../shared.ts"
 
 /**
  * Wild forests regrow: now and then a grown tree seeds an empty cell beside
@@ -16,7 +18,7 @@ export const Spread = Game.System(
     queries: { trees: Game.Query({ selection: { tile: Game.Query.read(Tile), tree: Game.Query.read(Tree) } }) },
     resources: { grid: Game.System.readResource(Grid), rng: Game.System.writeResource(Rng), time: Game.System.readResource(Time) },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.spawns(Tree))
+    commands: Command.allow(Command.spawns(Tree))
   },
   ({ queries, resources, commands, services }) => {
     const rules = services.rules
@@ -25,11 +27,10 @@ export const Spread = Game.System(
     if (!every(resources.time.get(), SPREAD_TICKS)) return
     const grid = resources.grid.get()
     const random = Random.draw(resources.rng)
-    const { data } = queries.trees
-    const grown = queries.trees.each().filter((entity) => data.tree.get(entity).growth >= GROWN.tree)
+    const grown = byId(queries.trees.each()).filter(({ batch, i }) => batch.tree[i]!.growth >= GROWN.tree)
     const parent = random.pick(grown)
     if (parent) {
-      const t = data.tile.get(parent)
+      const t = parent.batch.tile[parent.i]!
       const spot = random.pick(wildTreeSpots(grid, t))
       if (spot && canSeedTree(grid, spot)) commands.spawn(treeDraft(spot, 0))
     }

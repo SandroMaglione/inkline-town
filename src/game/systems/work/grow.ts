@@ -18,16 +18,16 @@ export const Grow = Game.System(
     const { grown: GROWN, growTicks: GROW_TICKS } = rules
 
     if (!every(resources.time.get(), GROW_TICKS)) return
-    const trees = queries.trees.data
-    for (const entity of queries.trees.each()) {
-      const growth = trees.tree.get(entity).growth
-      if (growth < GROWN.tree) trees.tree.set(entity, { growth: Math.min(GROWN.tree, growth + GROW_TICKS) })
-    }
+    for (const { count, tree } of queries.trees.each())
+      for (let i = 0; i < count; i++) {
+        const growth = tree[i]!.growth
+        if (growth < GROWN.tree) tree[i] = { growth: Math.min(GROWN.tree, growth + GROW_TICKS) }
+      }
     if (seasonAt(elapsed(resources.time.get(), resources.charter.get()), resources.charter.get(), rules).winter) return
-    const fields = queries.fields.data
-    for (const entity of queries.fields.each()) {
-      const growth = fields.field.get(entity).growth
-      if (growth < GROWN.field) fields.field.set(entity, { growth: Math.min(GROWN.field, growth + GROW_TICKS) })
-    }
+    for (const { count, field } of queries.fields.each())
+      for (let i = 0; i < count; i++) {
+        const growth = field[i]!.growth
+        if (growth < GROWN.field) field[i] = { growth: Math.min(GROWN.field, growth + GROW_TICKS) }
+      }
   }
 )

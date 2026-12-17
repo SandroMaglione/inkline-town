@@ -1,8 +1,10 @@
+import { Command } from "@typeonce/ritmo"
 import { serveGoods } from "../../rules/households.ts"
 import { appealAt } from "../../world/appeal.ts"
 import { amounts, each, stepsOf, total } from "../../content/index.ts"
 import { DIRS, doors, nearest, ownerAt, pathTo, reach, useAt } from "../../world/grid.ts"
 import { inside, type Point } from "../../world/iso.ts"
+import { byId, isEntity } from "../shared.ts"
 import { Condition, Game, Rules, Grid, Appeal, Handed, House, Inventory, Pantry, Paused, Rising, Risk, Roam, Route, Service, Sick, Site, Tile, Time, WalkerOf, type HandedValue } from "../../schema.ts"
 
 const arrived = (route: { readonly cells: ReadonlyArray<Point>; readonly index: number }) => route.index >= route.cells.length - 1
@@ -37,40 +39,35 @@ export const Wander = Game.System(
     },
     resources: { grid: Game.System.readResource(Grid), appeal: Game.System.readResource(Appeal), pantry: Game.System.writeResource(Pantry), handed: Game.System.writeResource(Handed), time: Game.System.readResource(Time) },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.despawns(Roam), Game.System.removes(Sick))
+    commands: Command.allow(Command.despawns(Roam), Command.removes(Sick))
   },
   ({ queries, resources, commands, services }) => {
     const rules = services.rules
     const { home, condition: wear, conditionMax: CONDITION_MAX } = rules
 
     const grid = resources.grid.get()
-    const walkers = queries.walkers.each()
-    const homes = new Map<number, ReturnType<typeof queries.homes.each>[number]>()
-    for (const entity of queries.homes.each()) homes.set(entity.id, entity)
-    const cared = new Map<number, ReturnType<typeof queries.cared.each>[number]>()
-    for (const entity of queries.cared.each()) cared.set(entity.id, entity)
-    const house = queries.homes.data.house
-    const care = queries.cared.data
+    const { homes, cared } = queries
     let eaten = 0
     // What each walker hands each home, for its building's last minute (see `Handed`).
     const tick = resources.time.get().step
     const handed: Array<HandedValue["log"][number]> = []
 
-    const { data } = queries.walkers
-    for (const entity of walkers) {
-      const route = data.route.get(entity)
-      const roam = data.roam.get(entity)
+    // In the order they were sent: walkers on the same street serve its homes in turn.
+    for (const { batch, i } of byId(queries.walkers.each())) {
+      const entity = batch.entities[i]!
+      const route = batch.route[i]!
+      const roam = batch.roam[i]!
       // left counts cells still to serve. Older saves can finish their current short segment.
       if (roam.back ? !arrived(route) : roam.left > route.cells.length ? !arrived(route) : route.index < route.cells.length - roam.left) continue
-      const from = data.home.get(entity)
+      const from = batch.home[i]!
 
       if (roam.back) {
         const inv = queries.inventories.get(from)
         if (inv.ok && total(roam.basket) > 0) {
-          const i = queries.inventories.data.inventory.get(inv.value)
+          const held = queries.inventories.read(inv.value, "inventory")
           // What it did not hand out goes back on the shelf, even past its room (the shelf filled again meanwhile):
           // the building asks for no more until it is down again, and nothing is lost.
-          queries.inventories.data.inventory.set(inv.value, { ...i, stock: each((g) => i.stock[g] + roam.basket[g]) })
+          queries.inventories.write(inv.value, "inventory", { ...held, stock: each((g) => held.stock[g] + roam.basket[g]) })
         }
         commands.despawn(entity)
         continue
@@ -87,38 +84,40 @@ export const Wander = Game.System(
         const use = useAt(grid, x, y)
         if (use !== "house" && use !== "building") continue
         const id = ownerAt(grid, x, y)
-        if (served.has(id)) continue
+        if (served.has(id) || !isEntity(id)) continue
         served.add(id)
-        const row = use === "house" ? homes.get(id) : undefined
-        const cares = cared.get(id)
+        const found = use === "house" ? homes.get(id) : undefined
+        const row = found?.ok ? found.value : undefined
+        const care = cared.get(id)
+        const cares = care.ok ? care.value : undefined
         if (row) {
-          const h = { ...house.get(row) }
+          const h = { ...homes.read(row, "house") }
           if (roam.service === "faith") h.faith = home.lasts.faith
           else if (roam.service === "goods") {
             const served = serveGoods(h, amounts(basket), rules, appealAt(resources.appeal.get().cells, x, y))
             const given = Object.fromEntries(Object.entries(served.basket).filter(([g, n]) => (basket[g] ?? 0) > n).map(([g, n]) => [g, (basket[g] ?? 0) - n]))
-            if (Object.keys(given).length > 0) handed.push({ at: tick, from: data.home.get(entity), to: id, goods: given })
+            if (Object.keys(given).length > 0) handed.push({ at: tick, from, to: id, goods: given })
             Object.assign(h, served.house)
             Object.assign(basket, served.basket)
             eaten += served.eaten
           }
-          house.set(row, h)
+          homes.write(row, "house", h)
         }
         if (!cares) continue
-        const r = care.risk.get(cares)
-        if (roam.service === "fire" && r.fire > 0) care.risk.set(cares, { ...r, fire: 0 })
+        const r = cared.read(cares, "risk")
+        if (roam.service === "fire" && r.fire > 0) cared.write(cares, "risk", { ...r, fire: 0 })
         if (row && roam.service === "health") {
-          if (r.health > 0) care.risk.set(cares, { ...r, health: 0 })
-          if (care.sick.has(cares)) commands.remove(cares, Sick)
+          if (r.health > 0) cared.write(cares, "risk", { ...r, health: 0 })
+          if (cared.read(cares, "sick") !== undefined) commands.remove(cares, Sick)
         }
-        if (row && roam.service === "order" && (r.order > 0 || r.thefts > 0)) care.risk.set(cares, { ...r, order: 0, thefts: 0 })
+        if (row && roam.service === "order" && (r.order > 0 || r.thefts > 0)) cared.write(cares, "risk", { ...r, order: 0, thefts: 0 })
         if (roam.service === "repair") {
-          const c = care.condition.get(cares).value
+          const c = cared.read(cares, "condition").value
           if (c < wear.mend && (basket.planks ?? 0) > 0) {
             basket.planks = (basket.planks ?? 0) - 1
             const stone = !row && (basket.stone ?? 0) > 0
             if (stone) basket.stone = (basket.stone ?? 0) - 1
-            care.condition.set(cares, { value: row || stone ? CONDITION_MAX : Math.min(CONDITION_MAX, c + 300) })
+            cared.write(cares, "condition", { value: row || stone ? CONDITION_MAX : Math.min(CONDITION_MAX, c + 300) })
           }
         }
       }
@@ -126,20 +125,20 @@ export const Wander = Game.System(
       const carrying = amounts(basket)
       const keepsGoing = roam.service === "goods" ? total(carrying) > 0 : roam.service === "repair" ? carrying.planks > 0 : true
       if (left > 0 && keepsGoing && !arrived(route)) {
-        data.roam.set(entity, { ...roam, left, basket: carrying })
+        batch.roam[i] = { ...roam, left, basket: carrying }
         continue
       }
 
       // Head home.
       const building = queries.buildings.get(from)
       const way = reach(grid, [cell])
-      const door = building.ok ? nearest(way, doors(grid, queries.buildings.data.tile.get(building.value))) : null
+      const door = building.ok ? nearest(way, doors(grid, queries.buildings.read(building.value, "tile"))) : null
       if (!door) {
         commands.despawn(entity)
         continue
       }
-      data.route.set(entity, { cells: pathTo(way, door.cell), index: 0, step: 0 })
-      data.roam.set(entity, { ...roam, left: 0, basket: carrying, back: true })
+      batch.route[i] = { cells: pathTo(way, door.cell), index: 0, step: 0 }
+      batch.roam[i] = { ...roam, left: 0, basket: carrying, back: true }
     }
     if (eaten > 0) resources.pantry.update((p) => ({ ...p, eaten: p.eaten + eaten }))
     // The last minute only; a log from another town (its clock behind this one's) is dropped.

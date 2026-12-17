@@ -1,7 +1,8 @@
+import { Command } from "@typeonce/ritmo"
 import { upgradeAt } from "../../content/index.ts"
 import { around, ownerAt, useAt } from "../../world/grid.ts"
 import { Building, Charter, Chronicle, Flow, Condition, Field, Game, Rules, Gatherer, Grid, Inventory, Paused, Recipe, Rising, Rock, Site, Staff, Status, Tile, Time, Tree, Upgraded, type Status as StatusValue, Water } from "../../schema.ts"
-import { connected, elapsed, seasonAt, write } from "../shared.ts"
+import { byId, connected, isEntity, elapsed, seasonAt, write } from "../shared.ts"
 import { equipmentPace, effort, paced } from "../../rules/production.ts"
 import { each } from "./per-good.ts"
 
@@ -47,7 +48,7 @@ export const Work = Game.System(
       chronicle: Game.System.writeResource(Chronicle)
     },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.despawns(Tree))
+    commands: Command.allow(Command.despawns(Tree))
   },
   ({ queries, resources, commands, services }) => {
     const rules = services.rules
@@ -64,44 +65,41 @@ export const Work = Game.System(
       let value: T | undefined
       return () => (value ??= make())
     }
-    const trees = lazy(() => new Map(queries.trees.each().map((entity) => [entity.id as number, entity])))
-    const rocks = lazy(() => new Map(queries.rocks.each().map((entity) => [entity.id as number, entity])))
-    const fields = lazy(() => new Map(queries.fields.each().map((entity) => [entity.id as number, entity])))
-    const waters = lazy(() => new Map(queries.waters.each().map((entity) => [entity.id as number, entity])))
-    const land = { tree: queries.trees.data.tree, rock: queries.rocks.data.rock, field: queries.fields.data.field, water: queries.waters.data.water }
+    const rocks = lazy(() => byId(queries.rocks.each()))
     const used = new Set<number>()
     // A worked face gives one more now and then.
     if (tick % rules.faceTicks === 0)
-      for (const entity of queries.rocks.each()) {
-        const r = land.rock.get(entity)
-        if (r.amount <= 0) land.rock.set(entity, { ...r, amount: 1 })
-      }
+      for (const { count, rock } of queries.rocks.each())
+        for (let i = 0; i < count; i++) {
+          const r = rock[i]!
+          if (r.amount <= 0) rock[i] = { ...r, amount: 1 }
+        }
 
     /** Takes what a gatherer needs from the land within reach, or says there is none. */
     const gather = (source: "tree" | "stone" | "ore" | "field" | "water", tile: { x: number; y: number; size: number }, radius: number, deep = false): boolean => {
       for (const c of around(tile, radius)) {
         const use = useAt(grid, c.x, c.y)
         const id = ownerAt(grid, c.x, c.y)
-        if (used.has(id)) continue
+        if (used.has(id) || !isEntity(id)) continue
         if (source === "water" && use === "water") {
           // A cell fished rests a while before it gives another catch.
-          const water = waters().get(id)
-          if (!water || tick - land.water.get(water).fished < rules.restockTicks) continue
-          land.water.set(water, { fished: tick })
+          const water = queries.waters.get(id)
+          if (!water.ok || tick - queries.waters.read(water.value, "water").fished < rules.restockTicks) continue
+          queries.waters.write(water.value, "water", { fished: tick })
           used.add(id)
           return true
         }
         if (source === "tree" && use === "tree") {
-          const tree = trees().get(id)
-          if (!tree || land.tree.get(tree).growth < GROWN.tree) continue
-          commands.despawn(tree)
+          const tree = queries.trees.get(id)
+          if (!tree.ok || queries.trees.read(tree.value, "tree").growth < GROWN.tree) continue
+          commands.despawn(tree.value)
           used.add(id)
           return true
         }
         if ((source === "stone" || source === "ore") && use === "rock") {
-          const rock = rocks().get(id)
-          if (!rock) continue
-          const r = land.rock.get(rock)
+          const rock = queries.rocks.get(id)
+          if (!rock.ok) continue
+          const r = queries.rocks.read(rock.value, "rock")
           if (r.ore !== (source === "ore")) continue
           // A masonry cuts a worked face at full pace (see `Upgrade.deep`); anyone else waits for it.
           if (r.amount <= 0) {
@@ -110,8 +108,8 @@ export const Work = Game.System(
             return true
           }
           // Quarried down, a rock stays as a worked face (see `FACE_TICKS`).
-          land.rock.set(rock, { ...r, amount: r.amount - 1 })
-          if (r.amount === 2 && ![...rocks().values()].some((o) => o !== rock && land.rock.get(o).ore === r.ore && land.rock.get(o).amount >= 2))
+          queries.rocks.write(rock.value, "rock", { ...r, amount: r.amount - 1 })
+          if (r.amount === 2 && !rocks().some(({ batch, i }) => batch.entities[i] !== rock.value && batch.rock[i]!.ore === r.ore && batch.rock[i]!.amount >= 2))
             write(
               resources.chronicle,
               t,
@@ -122,9 +120,9 @@ export const Work = Game.System(
           return true
         }
         if (source === "field" && use === "field") {
-          const field = fields().get(id)
-          if (!field || land.field.get(field).growth < GROWN.field) continue
-          land.field.set(field, { growth: 0 })
+          const field = queries.fields.get(id)
+          if (!field.ok || queries.fields.read(field.value, "field").growth < GROWN.field) continue
+          queries.fields.write(field.value, "field", { growth: 0 })
           used.add(id)
           return true
         }
@@ -132,14 +130,14 @@ export const Work = Game.System(
       return false
     }
 
-    const { data } = queries.workshops
-    for (const entity of queries.workshops.each()) {
-      const tile = data.tile.get(entity)
-      const kind = kinds[data.building.get(entity).kind]
-      const staff = data.staff.get(entity)
-      const gatherer = data.gatherer.get(entity)
-      let recipe = data.recipe.get(entity)
-      const inventory = data.inventory.get(entity)
+    // In the order they were placed: gatherers share the land, and the chronicle tells it in that order.
+    for (const { batch, i } of byId(queries.workshops.each())) {
+      const tile = batch.tile[i]!
+      const kind = kinds[batch.building[i]!.kind]
+      const staff = batch.staff[i]!
+      const gatherer = batch.gatherer?.[i]
+      let recipe = batch.recipe[i]!
+      const inventory = batch.inventory[i]!
       let stock = inventory.stock
       const open = connected(grid, tile)
       const room = stock[recipe.output] + recipe.batch <= inventory.cap
@@ -147,7 +145,7 @@ export const Work = Game.System(
       let short = !fed
 
       if (open && staff.assigned > 0 && recipe.progress === 0 && room && fed) {
-        const deep = upgradeAt(kind, data.upgraded.get(entity)?.level ?? 0)?.deep ?? false
+        const deep = upgradeAt(kind, batch.upgraded?.[i]!.level ?? 0)?.deep ?? false
         if (gatherer && !gather(gatherer.source, tile, gatherer.radius, deep)) short = true
         else {
           if (recipe.input !== null) stock = { ...stock, [recipe.input]: stock[recipe.input] - recipe.inputs }
@@ -155,7 +153,7 @@ export const Work = Game.System(
         }
       }
 
-      const pace = equipmentPace(kind, stock.tools, data.condition.get(entity)?.value ?? Infinity, fishing, rules)
+      const pace = equipmentPace(kind, stock.tools, batch.condition?.[i]!.value ?? Infinity, fishing, rules)
       const put = effort(staff, tick, rules)
       if (open && recipe.progress > 0 && put > 0 && paced(pace, tick)) {
         const progress = recipe.progress + put
@@ -167,7 +165,7 @@ export const Work = Game.System(
           if (kind.wear && recipe.made % kind.wear === 0 && stock.tools > 0) stock = { ...stock, tools: stock.tools - 1 }
         } else recipe = { ...recipe, progress }
       }
-      const status: StatusValue = data.paused.has(entity)
+      const status: StatusValue = batch.paused
         ? "paused"
         : !open
         ? "unconnected"
@@ -180,9 +178,9 @@ export const Work = Game.System(
         : short
         ? "starved"
         : "idle"
-      data.recipe.set(entity, recipe)
-      if (stock !== inventory.stock) data.inventory.set(entity, { ...inventory, stock })
-      if (data.status.get(entity) !== status) data.status.set(entity, status)
+      batch.recipe[i] = recipe
+      if (stock !== inventory.stock) batch.inventory[i] = { ...inventory, stock }
+      if (batch.status[i] !== status) batch.status[i] = status
     }
     if (Object.keys(made).length > 0) resources.flow.update((f) => ({ ...f, made: each((g) => f.made[g] + (made[g] ?? 0)) }))
   }

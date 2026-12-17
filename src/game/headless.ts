@@ -4,7 +4,7 @@
  * this, pushing the same edits the page does and reading the world through
  * the same snapshots it saves.
  */
-import { HostClock } from "@typeonce/ritmo"
+import { Debug, HostClock, Inspector, Snapshot } from "@typeonce/ritmo"
 import type * as Replay from "@typeonce/ritmo-devtools/Replay"
 
 import { step as simulationStep, type CharterValue } from "./content/index.ts"
@@ -50,7 +50,7 @@ export const replayTarget = (playback: Replay.Playback) => {
     services: Game.Runtime.services(Game.Runtime.service(Edits, playback.source(Edits)), Game.Runtime.service(Rules, resolveRules())),
     resources: blankResources(),
     saves,
-    debug: { hostClock }
+    debug: Debug.enable({ hostClock })
   })
   if (!made.ok) throw new Error(`The town could not start: ${JSON.stringify(made.error)}`)
   return { runtime: made.value, schedules: { simulate }, hostClock }
@@ -58,13 +58,13 @@ export const replayTarget = (playback: Replay.Playback) => {
 
 export const headless = (charter: CharterValue, options: { readonly toast?: (notice: Notice) => void; readonly rules?: RuleInputs; readonly hostClock?: HostClock.HostClock } = {}) => {
   const edits = founding(charter)
-  const made = Game.Runtime.make({ services: Game.Runtime.services(Game.Runtime.service(Edits, edits), Game.Runtime.service(Rules, options.rules ?? resolveRules())), resources: blankResources(), saves, debug: { hostClock: options.hostClock ?? HostClock.test() } })
+  const made = Game.Runtime.make({ services: Game.Runtime.services(Game.Runtime.service(Edits, edits), Game.Runtime.service(Rules, options.rules ?? resolveRules())), resources: blankResources(), saves, debug: Debug.enable({ hostClock: options.hostClock ?? HostClock.test() }) })
   if (!made.ok) throw new Error(`The town could not start: ${JSON.stringify(made.error)}`)
   const runtime = made.value
   const step = () => {
     const stepped = runtime.tick(simulate)
     if (!stepped.ok) throw new Error(`A step failed: ${JSON.stringify(stepped.error)}`)
-    for (const message of runtime.inspect(Toasts)) town.toast(message)
+    for (const message of Inspector.run(runtime, Toasts)) town.toast(message)
   }
   const town = {
     /** The edits waiting for the next step: what `edit` pushes to. */
@@ -83,13 +83,13 @@ export const headless = (charter: CharterValue, options: { readonly toast?: (not
     },
     /** The world as plain data (a copy: changing it changes nothing until it is restored). */
     snapshot: (): Snapshot => {
-      const saved = runtime.snapshot()
+      const saved = Snapshot.save(runtime)
       if (!saved.ok) throw new Error(`The town could not be saved: ${JSON.stringify(saved.error)}`)
       return JSON.parse(JSON.stringify(saved.value))
     },
     /** Loads a world, validating everything in it. */
     restore: (snapshot: unknown) => {
-      const restored = runtime.restore(snapshot)
+      const restored = Snapshot.restore(runtime, snapshot)
       if (!restored.ok) throw new Error(`The town could not be loaded: ${JSON.stringify(restored.error)}`)
     },
     /** Changes the world through a snapshot, as a load would. */

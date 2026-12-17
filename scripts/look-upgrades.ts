@@ -6,6 +6,7 @@
  *   pnpm dev --host 127.0.0.1 --port 5232 &
  *   node scripts/look-upgrades.ts
  */
+import { Snapshot } from "@typeonce/ritmo"
 import { chromium } from "playwright"
 import { mkdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
@@ -33,7 +34,7 @@ try {
     s.resources["Town/Treasury"].coins = 5000
     const hall = s.entities.find((e: any) => e.components["Town/TownHall"])
     hall.components["Town/Inventory"].stock = { ...hall.components["Town/Inventory"].stock, planks: 90, stone: 90, tools: 20 }
-    const restored = runtime.restore(s)
+    const restored = Snapshot.restore(runtime, s)
     if (!restored.ok) throw new Error(`The changed town did not load: ${JSON.stringify(restored.error)}`)
   })
   await page.evaluate(() => (window as any).town.advance(1))
@@ -63,7 +64,7 @@ try {
     const hall=s.entities.find((e:any)=>e.components["Town/TownHall"])
     Object.assign(hall.components["Town/Inventory"].stock,{planks:120,stone:120,tools:40,cloth:40})
     s.resources["Town/Treasury"].coins=5000
-    const restored = t.runtime.restore(s)
+    const restored = Snapshot.restore(t.runtime, s)
     if (!restored.ok) throw new Error(`The changed town did not load: ${JSON.stringify(restored.error)}`)
   })
   await page.evaluate(([x,y])=>(window as any).town.edits.push({type:"upgrade",cell:{x,y}}),[hall.x,hall.y])

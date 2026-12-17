@@ -1,3 +1,4 @@
+import { Command } from "@typeonce/ritmo"
 import { every } from "../../content/index.ts"
 import { transport } from "../../rules/config.ts"
 import { wantsBurgherGoods, wantsCitizenGoods } from "../../rules/households.ts"
@@ -5,8 +6,11 @@ import { appealAt } from "../../world/appeal.ts"
 import { preferDelivery } from "../../rules/transport.ts"
 import { goodIds, provisions, type GoodId } from "../../content/index.ts"
 import { doors, nearest, pathTo, reach, key, type Reach } from "../../world/grid.ts"
+import type { EntityId } from "@typeonce/ritmo/Entity"
+
 import type { Point } from "../../world/iso.ts"
-import { Building, Burning, Carriers, Errand, Figure, Game, Rules, Grid, House, Appeal, Inventory, Recipe, Rising, Route, Service, Site, Storage, Tile, Time, WalkerOf, Works } from "../../schema.ts"
+import { byId } from "../shared.ts"
+import { Building, Burning, Carriers, Errand, Figure, Game, Root, Rules, Grid, House, Appeal, Inventory, Recipe, Rising, Route, Service, Site, Storage, Tile, Time, WalkerOf, Works } from "../../schema.ts"
 
 /** The most a carrier takes at once. */
 const LOAD = transport.load
@@ -46,7 +50,7 @@ export const Dispatch = Game.System(
     },
     resources: { grid: Game.System.readResource(Grid), appeal: Game.System.readResource(Appeal), time: Game.System.readResource(Time) },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.spawns(Errand), Game.System.relates(WalkerOf))
+    commands: Command.allow(Command.spawns(Errand), Command.relates(WalkerOf))
   },
   ({ queries, resources, commands, services }) => {
     const rules = services.rules
@@ -58,14 +62,14 @@ export const Dispatch = Game.System(
     const incoming = new Map<string, number>()
     const inbound = (target: number, good: GoodId) => incoming.get(`${target}:${good}`) ?? 0
     const expect = (target: number, good: GoodId, count: number) => incoming.set(`${target}:${good}`, inbound(target, good) + count)
-    const errands = queries.errands.data
-    for (const entity of queries.errands.each()) {
-      const errand = errands.errand.get(entity)
-      out.set(errands.home.get(entity), (out.get(errands.home.get(entity)) ?? 0) + 1)
-      if (!errand.back) expect(errand.target, errand.good, errand.count)
-    }
+    for (const { count, errand: errands, home } of queries.errands.each())
+      for (let i = 0; i < count; i++) {
+        const errand = errands[i]!
+        out.set(home[i]!, (out.get(home[i]!) ?? 0) + 1)
+        if (!errand.back) expect(errand.target, errand.good, errand.count)
+      }
 
-    type Id = ReturnType<typeof queries.sites.each>[number]["id"]
+    type Id = EntityId<typeof Root>
     // Outstanding demand and shelf fill, including goods already in transit.
     interface Want {
       readonly id: Id
@@ -76,61 +80,63 @@ export const Dispatch = Game.System(
       readonly fill?: () => number
     }
     const wants: Array<Want> = []
-    const sites = queries.sites.data
-    for (const entity of queries.sites.each()) {
-      const site = sites.site.get(entity)
-      const ds = doors(grid, sites.tile.get(entity))
-      for (const g of goodIds) if (site.owed[g] > 0) wants.push({ id: entity.id, doors: ds, good: g, site: true, want: () => site.owed[g] - inbound(entity.id, g) })
+    // Each in the order it was placed: of two as near and as wanting, the first placed is served first.
+    for (const { batch, i } of byId(queries.sites.each())) {
+      const id = batch.entities[i]!
+      const site = batch.site[i]!
+      const ds = doors(grid, batch.tile[i]!)
+      for (const g of goodIds) if (site.owed[g] > 0) wants.push({ id, doors: ds, good: g, site: true, want: () => site.owed[g] - inbound(id, g) })
     }
     // An upgrade under way is building work too: its materials go before anyone's shelves.
-    const upgrades = queries.works.data
-    for (const entity of queries.works.each()) {
-      const works = upgrades.works.get(entity)
-      const ds = doors(grid, upgrades.tile.get(entity))
-      for (const g of goodIds) if (works.owed[g] > 0) wants.push({ id: entity.id, doors: ds, good: g, site: true, want: () => works.owed[g] - inbound(entity.id, g) })
+    for (const { batch, i } of byId(queries.works.each())) {
+      const id = batch.entities[i]!
+      const works = batch.works[i]!
+      const ds = doors(grid, batch.tile[i]!)
+      for (const g of goodIds) if (works.owed[g] > 0) wants.push({ id, doors: ds, good: g, site: true, want: () => works.owed[g] - inbound(id, g) })
     }
     const sitesWant = new Set(wants.filter((w) => w.want() > 0).map((w) => w.good))
     const rooms: Array<{ readonly id: Id; readonly doors: ReadonlyArray<Point>; readonly room: (g: GoodId) => number; readonly keeps: boolean }> = []
-    const wanting = queries.wanting.data
-    const homes = queries.homes.data
-    for (const entity of queries.wanting.each()) {
-      const inventory = wanting.inventory.get(entity)
+    for (const { batch, i } of byId(queries.wanting.each())) {
+      const id = batch.entities[i]!
+      const inventory = batch.inventory?.[i]
       if (!inventory) continue
-      const ds = doors(grid, wanting.tile.get(entity))
+      const ds = doors(grid, batch.tile[i]!)
       if (ds.length === 0) continue
-      const recipe = wanting.recipe.get(entity)
-      const space = (g: GoodId) => (inventory.accepts.includes(g) ? inventory.cap - inventory.stock[g] - inbound(entity.id, g) : 0)
-      const kind = wanting.building.get(entity)?.kind
-      if (wanting.storage.has(entity)) {
-        rooms.push({ id: entity.id, doors: ds, room: space, keeps: kind !== undefined && (kinds[kind].keeps ?? 0) > 1 })
+      const recipe = batch.recipe?.[i]
+      const space = (g: GoodId) => (inventory.accepts.includes(g) ? inventory.cap - inventory.stock[g] - inbound(id, g) : 0)
+      const kind = batch.building?.[i]!.kind
+      if (batch.storage) {
+        rooms.push({ id, doors: ds, room: space, keeps: kind !== undefined && (kinds[kind].keeps ?? 0) > 1 })
       }
       if (recipe && recipe.input !== null) {
         const g = recipe.input
-        wants.push({ id: entity.id, doors: ds, good: g, site: false, want: () => space(g), fill: () => (inventory.stock[g] + inbound(entity.id, g)) / inventory.cap })
+        wants.push({ id, doors: ds, good: g, site: false, want: () => space(g), fill: () => (inventory.stock[g] + inbound(id, g)) / inventory.cap })
       }
       // A workshop that wears out tools keeps a couple on hand.
-      if (kind !== undefined && kinds[kind].wear) wants.push({ id: entity.id, doors: ds, good: "tools", site: false, want: () => TOOL_STOCK - inventory.stock.tools - inbound(entity.id, "tools"), fill: () => (inventory.stock.tools + inbound(entity.id, "tools")) / TOOL_STOCK })
-      const service = wanting.service.get(entity)?.service
-      if (service === "goods") {
-        const roads = reach(grid, [ds[0]!]), range = wanting.service.get(entity)!.range
+      if (kind !== undefined && kinds[kind].wear) wants.push({ id, doors: ds, good: "tools", site: false, want: () => TOOL_STOCK - inventory.stock.tools - inbound(id, "tools"), fill: () => (inventory.stock.tools + inbound(id, "tools")) / TOOL_STOCK })
+      const service = batch.service?.[i]
+      if (service?.service === "goods") {
+        const roads = reach(grid, [ds[0]!]), range = service.range
         let citizenDistrict = false, burgherDistrict = false
-        for (const home of queries.homes.each()) {
-          const tile = homes.tile.get(home), found = nearest(roads, doors(grid, tile))
-          if (found === null || found.distance >= range) continue
-          const desirability = appealAt(resources.appeal.get().cells, tile.x, tile.y)
-          citizenDistrict ||= wantsCitizenGoods(homes.house.get(home), desirability, rules)
-          burgherDistrict ||= wantsBurgherGoods(homes.house.get(home), desirability, rules)
-          if (burgherDistrict) break
-        }
+        // Whether any home in reach wants finer goods: the answer is the same in any order.
+        homes: for (const { count, tile: tiles, house } of queries.homes.each())
+          for (let k = 0; k < count; k++) {
+            const tile = tiles[k]!, found = nearest(roads, doors(grid, tile))
+            if (found === null || found.distance >= range) continue
+            const desirability = appealAt(resources.appeal.get().cells, tile.x, tile.y)
+            citizenDistrict ||= wantsCitizenGoods(house[k]!, desirability, rules)
+            burgherDistrict ||= wantsBurgherGoods(house[k]!, desirability, rules)
+            if (burgherDistrict) break homes
+          }
         for (const g of provisions) {
           if (g === "cloth" && !citizenDistrict) continue
           if (g === "furniture" && !burgherDistrict) continue
           const cap = Math.min(inventory.cap, rules.transport.basket)
-          wants.push({ id: entity.id, doors: ds, good: g, site: false,
-            want: () => cap - inventory.stock[g] - inbound(entity.id, g), fill: () => (inventory.stock[g] + inbound(entity.id, g)) / cap })
+          wants.push({ id, doors: ds, good: g, site: false,
+            want: () => cap - inventory.stock[g] - inbound(id, g), fill: () => (inventory.stock[g] + inbound(id, g)) / cap })
         }
       }
-      if (service === "repair") for (const g of ["planks", "stone"] as const) wants.push({ id: entity.id, doors: ds, good: g, site: false, want: () => space(g) })
+      if (service?.service === "repair") for (const g of ["planks", "stone"] as const) wants.push({ id, doors: ds, good: g, site: false, want: () => space(g) })
     }
 
     const send = (from: { readonly id: Id; readonly roads: Reach }, to: { readonly id: Id; readonly cell: Point }, good: GoodId, count: number) => {
@@ -144,29 +150,30 @@ export const Dispatch = Game.System(
       expect(to.id, good, count)
     }
 
-    const { data } = queries.senders
-    for (const entity of queries.senders.each()) {
-      const carriers = data.carriers.get(entity).count
-      if ((out.get(entity.id) ?? 0) >= carriers) continue
-      const starts = doors(grid, data.tile.get(entity))
+    // In the order they were placed: each sends its carriers in turn, and spawns them in that order.
+    for (const { batch, i } of byId(queries.senders.each())) {
+      const entity = batch.entities[i]!
+      const carriers = batch.carriers[i]!.count
+      if ((out.get(entity) ?? 0) >= carriers) continue
+      const starts = doors(grid, batch.tile[i]!)
       if (starts.length === 0) continue
       const roads = reach(grid, starts)
-      const inventory = data.inventory.get(entity)
+      const inventory = batch.inventory[i]!
       let stock = inventory.stock
-      const recipe = data.recipe.get(entity)
+      const recipe = batch.recipe?.[i]
 
       // A storage meets demands with what it holds; anyone else sends on what it made.
       // A producer waits for a full load (or a full shelf) so its carriers do not walk with one crate.
       const ready = recipe ? stock[recipe.output] >= Math.min(LOAD, inventory.cap - recipe.batch) : false
       // What sites are waiting for goes first: otherwise steady demand for one good keeps every carrier busy.
-      const offers: ReadonlyArray<GoodId> = data.storage.has(entity)
+      const offers: ReadonlyArray<GoodId> = batch.storage
         ? goodIds.filter((g) => stock[g] > 0).sort((a, b) => Number(!sitesWant.has(a)) - Number(!sitesWant.has(b)))
         : recipe && ready ? [recipe.output] : []
       for (const good of offers) {
-        if ((out.get(entity.id) ?? 0) >= carriers) break
+        if ((out.get(entity) ?? 0) >= carriers) break
         let best: { readonly id: Id; readonly cell: Point; readonly distance: number; readonly count: number; readonly site: boolean; readonly fill?: number } | null = null
         for (const w of wants) {
-          if (w.good !== good || w.id === entity.id) continue
+          if (w.good !== good || w.id === entity) continue
           const count = Math.min(LOAD, stock[good], w.want())
           if (count <= 0) continue
           const found = nearest(roads, w.doors)
@@ -176,11 +183,11 @@ export const Dispatch = Game.System(
         // Food that spoils goes to a granary if there is one in reach, before the nearest storage; a
         // storage that does not keep food sends it on to a granary that does.
         const perishable = spoils[good] !== undefined
-        const senderKeeps = (kinds[data.building.get(entity)?.kind ?? "townhall"].keeps ?? 0) > 1
-        if (best === null && (!data.storage.has(entity) || (perishable && !senderKeeps))) {
+        const senderKeeps = (kinds[batch.building?.[i]!.kind ?? "townhall"].keeps ?? 0) > 1
+        if (best === null && (!batch.storage || (perishable && !senderKeeps))) {
           let kept = false
           for (const r of rooms) {
-            if (r.id === entity.id || (data.storage.has(entity) && !r.keeps)) continue
+            if (r.id === entity || (batch.storage && !r.keeps)) continue
             const count = Math.min(LOAD, stock[good], r.room(good))
             if (count <= 0) continue
             const found = nearest(roads, r.doors)
@@ -192,10 +199,10 @@ export const Dispatch = Game.System(
           }
         }
         if (best === null) continue
-        send({ id: entity.id, roads }, best, good, best.count)
+        send({ id: entity, roads }, best, good, best.count)
         stock = { ...stock, [good]: stock[good] - best.count }
       }
-      if (stock !== inventory.stock) data.inventory.set(entity, { ...inventory, stock })
+      if (stock !== inventory.stock) batch.inventory[i] = { ...inventory, stock }
     }
   }
 )

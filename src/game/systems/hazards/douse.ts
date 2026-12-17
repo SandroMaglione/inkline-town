@@ -1,5 +1,7 @@
+import { Command } from "@typeonce/ritmo"
 import { ruinDraft } from "../../world/archetypes.ts"
 import { Burning, Fires, Game, House, Rescue, Route, Ruin, Tile } from "../../schema.ts"
+import { byId } from "../shared.ts"
 
 const BurningRead = Game.Query({ selection: { tile: Game.Query.read(Tile), burning: Game.Query.read(Burning), house: Game.Query.optional(House) } })
 
@@ -12,13 +14,14 @@ export const Douse = Game.System(
   {
     queries: { crews: Game.Query({ selection: { route: Game.Query.write(Route), rescue: Game.Query.write(Rescue) } }), burning: BurningRead },
     resources: { fires: Game.System.writeResource(Fires) },
-    commands: Game.System.commands(Game.System.spawns(Ruin), Game.System.despawns(Rescue, Burning))
+    commands: Command.allow(Command.spawns(Ruin), Command.despawns(Rescue, Burning))
   },
   ({ queries, resources, commands }) => {
-    const { data } = queries.crews
-    for (const entity of queries.crews.each()) {
-      const route = data.route.get(entity)
-      const rescue = data.rescue.get(entity)
+    // In the order they were sent: a fire's tally is told in that order.
+    for (const { batch, i } of byId(queries.crews.each())) {
+      const entity = batch.entities[i]!
+      const route = batch.route[i]!
+      const rescue = batch.rescue[i]!
       const arrived = route.index >= route.cells.length - 1
       if (!arrived) continue
       if (rescue.back) {
@@ -27,18 +30,17 @@ export const Douse = Game.System(
       }
       const target = queries.burning.get(rescue.target)
       if (target.ok) {
-        const burning = queries.burning.data
-        const b = burning.burning.get(target.value)
+        const b = queries.burning.read(target.value, "burning")
         commands.despawn(target.value)
-        commands.spawn(ruinDraft(burning.tile.get(target.value), "burnt"))
-        const house = burning.house.has(target.value)
+        commands.spawn(ruinDraft(queries.burning.read(target.value, "tile"), "burnt"))
+        const house = queries.burning.read(target.value, "house") !== undefined
         resources.fires.update((f) => ({
           ...f,
           fires: f.fires.map((x) => (x.id === b.fire ? { ...x, homes: x.homes + (house ? 1 : 0), buildings: x.buildings + (house ? 0 : 1) } : x))
         }))
       }
-      data.route.set(entity, { cells: [...route.cells].reverse(), index: 0, step: 0 })
-      data.rescue.set(entity, { ...rescue, back: true })
+      batch.route[i] = { cells: [...route.cells].reverse(), index: 0, step: 0 }
+      batch.rescue[i] = { ...rescue, back: true }
     }
   }
 )

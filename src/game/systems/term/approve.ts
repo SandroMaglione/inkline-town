@@ -1,7 +1,7 @@
 import { approvalTarget, nextApproval } from "../../rules/approval.ts"
 import { stepsOf } from "../../content/index.ts"
 import { Charter, Crown, Game, Rules, House, Mood, Paused, Policy, Rising, Site, Time, Treasury } from "../../schema.ts"
-import { elapsed, seasonAt } from "../shared.ts"
+import { byId, elapsed, seasonAt } from "../shared.ts"
 
 /**
  * What the town makes of how it is run, every collection: its needs, its
@@ -29,7 +29,7 @@ export const Approve = Game.System(
     if (t % stepsOf(10) !== 0) return
     const policy = resources.policy.get()
     const m = resources.mood.get()
-    const parts = approvalTarget(queries.homes.each().map((entity) => queries.homes.data.house.get(entity)), policy,
+    const parts = approvalTarget(byId(queries.homes.each()).map(({ batch, i }) => batch.house[i]!), policy,
       resources.treasury.get().coins, resources.crown.get().snubs.length, seasonAt(t, resources.charter.get(), rules).winter, rules, m.memory)
     resources.mood.set({ approval: nextApproval(m.approval, parts.target, rules), ...parts })
 

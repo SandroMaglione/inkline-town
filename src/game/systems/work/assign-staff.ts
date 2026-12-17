@@ -3,6 +3,7 @@ import { crewOf, stepsOf, type Crew } from "../../content/index.ts"
 import { doors, key, reach } from "../../world/grid.ts"
 import { Building, Burning, Game, Rules, Grid, House, Paused, Rising, Site, Staff, Tile, Time } from "../../schema.ts"
 import { assignWorkers } from "../../rules/production.ts"
+import { byId, type Row } from "../shared.ts"
 
 /** Workers are reassigned this often: residents move in and out every few seconds, no faster. */
 export const STAFF_TICKS = stepsOf(0.5)
@@ -43,16 +44,14 @@ export const AssignStaff = Game.System(
     if (!every(resources.time.get(), STAFF_TICKS)) return
     const grid = resources.grid.get()
     const homes: Array<{ readonly id: number; readonly crew: Crew; left: number; readonly doors: ReadonlyArray<{ readonly x: number; readonly y: number }> }> = []
-    const home = queries.homes.data
-    for (const entity of queries.homes.each()) {
-      const h = home.house.get(entity)
-      const ds = doors(grid, home.tile.get(entity))
-      if (h.residents > 0 && ds.length > 0) homes.push({ id: entity.id, crew: crewOf(h.tier), left: h.residents, doors: ds })
+    for (const { batch, i } of byId(queries.homes.each())) {
+      const h = batch.house[i]!
+      const ds = doors(grid, batch.tile[i]!)
+      if (h.residents > 0 && ds.length > 0) homes.push({ id: batch.entities[i]!, crew: crewOf(h.tier), left: h.residents, doors: ds })
     }
-    type Row = ReturnType<typeof queries.workplaces.each>[number]
     const places: Array<{
       readonly id: number;
-      readonly entity: Row
+      readonly row: Row<ReturnType<typeof queries.workplaces.each>[number]>
       readonly staff: { readonly needed: number; readonly assigned: number; readonly apprentices: number; readonly nearby: number }
       readonly crew: Crew
       readonly within: ReadonlyArray<{ readonly home: (typeof homes)[number]; readonly distance: number }>
@@ -60,14 +59,15 @@ export const AssignStaff = Game.System(
       apprentices: number
       readonly nearby: number
     }> = []
-    const { data } = queries.workplaces
-    for (const entity of queries.workplaces.each()) {
-      const staff = data.staff.get(entity)
+    // In the order they were placed: among equals, the first placed is staffed first.
+    for (const row of byId(queries.workplaces.each())) {
+      const { batch, i } = row
+      const staff = batch.staff[i]!
       if (staff.needed === 0) continue
-      const crew = kinds[data.building.get(entity).kind].crew
-      const starts = doors(grid, data.tile.get(entity))
+      const crew = kinds[batch.building[i]!.kind].crew
+      const starts = doors(grid, batch.tile[i]!)
       const within: Array<{ readonly home: (typeof homes)[number]; readonly distance: number }> = []
-      if (starts.length > 0 && !data.paused.has(entity) && !data.burning.has(entity)) {
+      if (starts.length > 0 && !batch.paused && !batch.burning) {
         const roads = reach(grid, starts)
         for (const home of homes) {
           let distance = -1
@@ -80,16 +80,16 @@ export const AssignStaff = Game.System(
         within.sort((a, b) => a.distance - b.distance)
       }
       const nearby = within.reduce((n, w) => n + (w.home.crew === crew ? w.home.left : 0), 0)
-      places.push({ id: entity.id, entity, staff, crew, within, assigned: 0, apprentices: 0, nearby })
+      places.push({ id: batch.entities[i]!, row, staff, crew, within, assigned: 0, apprentices: 0, nearby })
     }
     const assigned = assignWorkers(
       homes.map((h) => ({ id: h.id, crew: h.crew, residents: h.left })),
       places.map((p) => ({ id: p.id, crew: p.crew, needed: p.staff.needed,
         within: p.within.map((w) => ({ home: w.home.id, distance: w.distance })) }))
     )
-    for (const { id, entity, staff } of places) {
+    for (const { id, row, staff } of places) {
       const next = assigned.get(id)!
-      if (staff.assigned !== next.assigned || staff.apprentices !== next.apprentices || staff.nearby !== next.nearby) data.staff.set(entity, { ...staff, ...next })
+      if (staff.assigned !== next.assigned || staff.apprentices !== next.apprentices || staff.nearby !== next.nearby) row.batch.staff[row.i] = { ...staff, ...next }
     }
   }
 )
