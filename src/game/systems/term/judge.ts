@@ -1,6 +1,6 @@
 import { crown, stepsOf } from "../../content/index.ts"
 import { Census, Charter, Chronicle, Crown, Fate, Game, Rules, History, Ledger, Mood, Time, Treasury, TownHall, Upgraded } from "../../schema.ts"
-import { elapsed, termTicks, write } from "../shared.ts"
+import { byId, elapsed, termTicks, write } from "../shared.ts"
 import type { Event, Reason } from "../../said.ts"
 import { goalsOf, nextRank, scoreOf, steadyNet } from "../../rules/goals.ts"
 
@@ -50,8 +50,8 @@ export const Judge = Game.System(
     const rules = services.rules
     const { crown, fate, ranks } = rules
     // The town hall's upgrades: a city asks for a guildhall.
-    const townHall = queries.halls.each()[0]
-    const hall = townHall ? queries.halls.data.upgraded.get(townHall)?.level ?? 0 : 0
+    const townHall = byId(queries.halls.each())[0]
+    const hall = townHall ? townHall.batch.upgraded?.[townHall.i]!.level ?? 0 : 0
 
     const charter = resources.charter.get()
     const t = elapsed(resources.time.get(), charter)

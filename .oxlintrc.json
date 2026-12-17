@@ -11,6 +11,8 @@
     "ritmo/prefix-descriptor-and-system-names": "error",
     "ritmo/no-state-spread": "error",
     "ritmo/no-kept-query-values": "error",
+    "ritmo/no-batch-count-as-entity-count": "error",
+    "ritmo/no-row-index-past-count": "error",
     "ritmo/no-duplicate-name": "error",
     "ritmo/no-runtime-call-in-system": "error",
     "ritmo/no-object-values-on-input-snapshot": "error",

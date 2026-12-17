@@ -18,24 +18,23 @@ export const TakeCensus = Game.System(
     let burghers = 0
     let sick = 0
     const needs = { food: 0, bread: 0, cloth: 0, faith: 0, furniture: 0 }
-    const home = queries.homes.data
-    for (const entity of queries.homes.each()) {
-      const h = home.house.get(entity)
-      homes += 1
-      if (h.tier === 1) settlers += h.residents
-      else citizens += h.residents
-      if (h.tier === 3) burghers += h.residents
-      if (home.sick.has(entity)) sick += 1
-      for (const n of ["food", "bread", "cloth", "faith", "furniture"] as const) if (met(h, n)) needs[n] += 1
-    }
+    for (const { count, house, sick: ill } of queries.homes.each())
+      for (let i = 0; i < count; i++) {
+        const h = house[i]!
+        homes += 1
+        if (h.tier === 1) settlers += h.residents
+        else citizens += h.residents
+        if (h.tier === 3) burghers += h.residents
+        if (ill) sick += 1
+        for (const n of ["food", "bread", "cloth", "faith", "furniture"] as const) if (met(h, n)) needs[n] += 1
+      }
     let jobs = 0
     let employed = 0
-    const workplace = queries.workplaces.data
-    for (const entity of queries.workplaces.each()) {
-      const s = workplace.staff.get(entity)
-      jobs += s.needed
-      employed += s.assigned
-    }
-    resources.census.set({ homes, settlers, citizens, burghers, jobs, employed, ...needs, sick, burning: queries.burning.each().length })
+    for (const { count, staff } of queries.workplaces.each())
+      for (let i = 0; i < count; i++) {
+        jobs += staff[i]!.needed
+        employed += staff[i]!.assigned
+      }
+    resources.census.set({ homes, settlers, citizens, burghers, jobs, employed, ...needs, sick, burning: queries.burning.count() })
   }
 )

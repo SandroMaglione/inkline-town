@@ -1,6 +1,7 @@
 import { every } from "../../content/index.ts"
 import { appealGrid, buildingSource, homeSource, landSource, parkSources, type AppealSource } from "../../world/appeal.ts"
 import { Appeal, Building, Condition, Game, Rules, House, Park, Paused, Paved, Rising, Road, Ruin, Site, Tile, Time, Tree, Upgraded, Water } from "../../schema.ts"
+import { byId } from "../shared.ts"
 
 /** Reckons every cell's desirability, every `appeal.every` steps (and at once when there is none yet). */
 export const Appraise = Game.System(
@@ -25,22 +26,21 @@ export const Appraise = Game.System(
 
     if (!every(resources.time.get(), appeal.every) && resources.appeal.get().cells.length > 0) return
     const sources: Array<AppealSource> = []
-    const { data: buildings } = queries.buildings
-    for (const entity of queries.buildings.each()) {
-      const s = buildingSource(buildings.building.get(entity).kind, buildings.tile.get(entity), rules, buildings.upgraded.get(entity)?.level ?? 0)
+    // Each kind of source in the order it was placed, as the desirability is summed in that order.
+    for (const { batch, i } of byId(queries.buildings.each())) {
+      const s = buildingSource(batch.building[i]!.kind, batch.tile[i]!, rules, batch.upgraded?.[i]!.level ?? 0)
       if (s) sources.push(s)
     }
-    for (const entity of queries.trees.each()) sources.push(landSource("forest", queries.trees.data.tile.get(entity), rules))
-    for (const entity of queries.water.each()) sources.push(landSource("water", queries.water.data.tile.get(entity), rules))
-    for (const entity of queries.paved.each()) sources.push(landSource("paved", queries.paved.data.tile.get(entity), rules))
-    const roads = new Set(queries.roads.each().map((entity) => `${queries.roads.data.tile.get(entity).x},${queries.roads.data.tile.get(entity).y}`))
-    const { data: parks } = queries.parks
-    sources.push(...parkSources(queries.parks.each().map((entity) => ({ ...parks.tile.get(entity), ...parks.park.get(entity) })), (x, y) => roads.has(`${x},${y}`), rules))
-    for (const entity of queries.ruins.each()) sources.push(landSource("ruin", queries.ruins.data.tile.get(entity), rules))
-    const { data: homes } = queries.homes
-    for (const entity of queries.homes.each()) {
-      if (homes.condition.get(entity).value < wear.worn) sources.push(landSource("worn", homes.tile.get(entity), rules))
-      const fine = homes.closed.has(entity) ? null : homeSource(homes.house.get(entity).tier, homes.tile.get(entity), rules)
+    for (const { batch, i } of byId(queries.trees.each())) sources.push(landSource("forest", batch.tile[i]!, rules))
+    for (const { batch, i } of byId(queries.water.each())) sources.push(landSource("water", batch.tile[i]!, rules))
+    for (const { batch, i } of byId(queries.paved.each())) sources.push(landSource("paved", batch.tile[i]!, rules))
+    const roads = new Set<string>()
+    for (const { count, tile } of queries.roads.each()) for (let i = 0; i < count; i++) roads.add(`${tile[i]!.x},${tile[i]!.y}`)
+    sources.push(...parkSources(byId(queries.parks.each()).map(({ batch, i }) => ({ ...batch.tile[i]!, ...batch.park[i]! })), (x, y) => roads.has(`${x},${y}`), rules))
+    for (const { batch, i } of byId(queries.ruins.each())) sources.push(landSource("ruin", batch.tile[i]!, rules))
+    for (const { batch, i } of byId(queries.homes.each())) {
+      if (batch.condition[i]!.value < wear.worn) sources.push(landSource("worn", batch.tile[i]!, rules))
+      const fine = batch.closed ? null : homeSource(batch.house[i]!.tier, batch.tile[i]!, rules)
       if (fine) sources.push(fine)
     }
     resources.appeal.set({ cells: appealGrid(sources, rules) })

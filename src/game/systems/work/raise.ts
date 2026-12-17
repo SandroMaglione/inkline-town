@@ -1,6 +1,7 @@
+import { Command } from "@typeonce/ritmo"
 import { asUpgraded, goodIds, stepsOf, total, worksNeeded } from "../../content/index.ts"
 import { Building, Carriers, Charter, Chronicle, Game, Rules, Inventory, Recipe, Rising, Service, Site, Staff, Status, Storage, Time, Upgraded, Works } from "../../schema.ts"
-import { elapsed, write } from "../shared.ts"
+import { byId, elapsed, write } from "../shared.ts"
 
 /** How often a storage under works takes a crate for it from its own shelves. */
 const SELF_SUPPLY_TICKS = stepsOf(1)
@@ -33,7 +34,7 @@ export const Raise = Game.System(
       chronicle: Game.System.writeResource(Chronicle)
     },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.removes(Works, Site, Rising), Game.System.inserts(Upgraded, Recipe, Carriers, Service, Rising, Status))
+    commands: Command.allow(Command.removes(Works, Site, Rising), Command.inserts(Upgraded, Recipe, Carriers, Service, Rising, Status))
   },
   ({ queries, resources, commands, services }) => {
     const rules = services.rules
@@ -42,55 +43,55 @@ export const Raise = Game.System(
     // An upgrade whose materials are all in stands upgraded: it works from here on as `asUpgraded` says,
     // keeping what it holds and what it was in the middle of.
     const tick = resources.time.get().step
-    const { data } = queries.works
-    const stocked = queries.stocked.data
-    for (const entity of queries.works.each()) {
-      let works = data.works.get(entity)
+    // In the order they were placed: the chronicle tells the upgrades in that order.
+    for (const { batch, i } of byId(queries.works.each())) {
+      const entity = batch.entities[i]!
+      let works = batch.works[i]!
       // A storage under works (the town hall) builds with what it holds itself, a crate at a time.
-      const shelves = queries.stocked.get(entity.id)
+      const shelves = queries.stocked.get(entity)
       if (shelves.ok && tick % SELF_SUPPLY_TICKS === 0) {
-        const own = stocked.inventory.get(shelves.value)
+        const own = queries.stocked.read(shelves.value, "inventory")
         const g = goodIds.find((g) => works.owed[g] > 0 && own.stock[g] > 0)
         if (g) {
           const n = Math.min(rules.transport.load, works.owed[g], own.stock[g])
-          stocked.inventory.set(shelves.value, { ...own, stock: { ...own.stock, [g]: own.stock[g] - n } })
+          queries.stocked.write(shelves.value, "inventory", { ...own, stock: { ...own.stock, [g]: own.stock[g] - n } })
           works = { ...works, owed: { ...works.owed, [g]: works.owed[g] - n } }
-          data.works.set(entity, works)
+          batch.works[i] = works
         }
       }
       // Builders work on as the materials come in, never ahead of them.
       const needed = worksNeeded(works.total, rules), allowed = needed * (1 - total(works.owed) / Math.max(1, works.total))
       if (works.done < allowed) {
         works = { ...works, done: works.done + 1 }
-        data.works.set(entity, works)
+        batch.works[i] = works
       }
       if (total(works.owed) > 0 || works.done < needed) continue
-      const base = rules.kinds[data.building.get(entity).kind], kind = asUpgraded(base, works.level)
+      const base = rules.kinds[batch.building[i]!.kind], kind = asUpgraded(base, works.level)
       commands.remove(entity, Works)
       commands.insert(entity, [Upgraded, { level: works.level }])
-      data.staff.set(entity, { ...data.staff.get(entity), needed: kind.workers })
-      const recipe = data.recipe.get(entity), carriers = data.carriers.get(entity), service = data.service.get(entity)
+      batch.staff[i] = { ...batch.staff[i]!, needed: kind.workers }
+      const recipe = batch.recipe?.[i], carriers = batch.carriers?.[i], service = batch.service?.[i]
       if (recipe && kind.recipe) commands.insert(entity, [Recipe, { ...recipe, period: stepsOf(kind.recipe.seconds) }])
-      if (shelves.ok && kind.holds) stocked.inventory.set(shelves.value, { ...stocked.inventory.get(shelves.value), cap: kind.holds.cap })
+      if (shelves.ok && kind.holds) queries.stocked.write(shelves.value, "inventory", { ...queries.stocked.read(shelves.value, "inventory"), cap: kind.holds.cap })
       if (carriers && kind.carriers) commands.insert(entity, [Carriers, { count: kind.carriers }])
       if (service && kind.service) commands.insert(entity, [Service, { ...service, interval: stepsOf(kind.service.seconds), range: kind.service.range }])
       write(resources.chronicle, elapsed(resources.time.get(), resources.charter.get()), { _tag: "upgraded", kind: base.id, level: works.level }, true)
     }
 
-    const sites = queries.sites.data
-    for (const entity of queries.sites.each()) {
-      if (total(sites.site.get(entity).owed) > 0) continue
-      commands.remove(entity, Site)
-      commands.insert(entity, [Rising, { ticks: Math.round(BUILD_TICKS * SITE_SHARE) }])
-    }
-    const rising = queries.rising.data
-    for (const entity of queries.rising.each()) {
-      const ticks = rising.rising.get(entity).ticks + 1
-      if (ticks >= BUILD_TICKS) {
-        commands.remove(entity, Rising)
-        // Up and standing; its work (if it has any) says otherwise from here on.
-        if (rising.status.has(entity)) commands.insert(entity, [Status, "idle"])
-      } else rising.rising.set(entity, { ticks })
-    }
+    for (const { count, entities, site } of queries.sites.each())
+      for (let i = 0; i < count; i++) {
+        if (total(site[i]!.owed) > 0) continue
+        commands.remove(entities[i]!, Site)
+        commands.insert(entities[i]!, [Rising, { ticks: Math.round(BUILD_TICKS * SITE_SHARE) }])
+      }
+    for (const { count, entities, rising, status } of queries.rising.each())
+      for (let i = 0; i < count; i++) {
+        const ticks = rising[i]!.ticks + 1
+        if (ticks >= BUILD_TICKS) {
+          commands.remove(entities[i]!, Rising)
+          // Up and standing; its work (if it has any) says otherwise from here on.
+          if (status) commands.insert(entities[i]!, [Status, "idle"])
+        } else rising[i] = { ticks }
+      }
   }
 )

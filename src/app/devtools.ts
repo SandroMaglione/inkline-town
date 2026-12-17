@@ -28,7 +28,7 @@ export const CoinsAreWhole = Invariant.fromInspector(Game.Inspector("coins are w
 export const FewerThanTenBuildings = Invariant.fromInspector(Game.Inspector("fewer than ten buildings", {
   queries: { buildings: Game.Query({ selection: { building: Game.Query.read(Building) } }) }
 }, ({ queries }) => {
-  const count = queries.buildings.each().length
+  const count = queries.buildings.count()
   return count < 10 ? undefined : `the town has ${count} buildings (a demo rule: ?replay-demo)`
 }))
 

@@ -8,7 +8,7 @@
  * them as host code and checks only what the simulation loads against the
  * simulation rules in `.oxlintrc.json`.
  */
-import { HostClock } from "@typeonce/ritmo"
+import { Debug, HostClock } from "@typeonce/ritmo"
 
 import type { CharterValue } from "../game/content/index.ts"
 import { founding } from "../game/headless.ts"
@@ -24,7 +24,7 @@ export const lintTarget = async () => {
     services: Game.Runtime.services(Game.Runtime.service(Edits, founding(lintCharter)), Game.Runtime.service(Rules, resolveRules())),
     resources: blankResources(),
     saves,
-    debug: { hostClock: HostClock.test() }
+    debug: Debug.enable({ hostClock: HostClock.test() })
   })
   if (!made.ok) throw new Error(`The town could not start: ${JSON.stringify(made.error)}`)
   return { runtime: made.value, schedules: { simulate }, describe: { project, draw } }

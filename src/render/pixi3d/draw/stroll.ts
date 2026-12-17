@@ -1,3 +1,4 @@
+import { Query } from "@typeonce/ritmo"
 import { Game, Grid, Land } from "../../../game/schema.ts"
 import { HouseRead } from "../../../view/frame.ts"
 import { Clock, Shown } from "../../../view/services.ts"
@@ -24,11 +25,11 @@ export const Stroll = Game.System(
       townsfolk.land = mask
       townsfolk.folk.clear()
     }
-    const { data } = queries.houses
-    const homes = queries.houses
-      .each()
-      .filter((entity) => !data.site.get(entity) && !data.rising.get(entity))
-      .map((entity) => ({ ...data.tile.get(entity), tier: data.house.get(entity).tier, residents: data.house.get(entity).residents }))
+    // In the order they were built (`rows()` hands them out by set of components): the townsfolk keep to the homes they walk from.
+    const homes = [...Query.rows(queries.houses)]
+      .sort((l, r) => l.id - r.id)
+      .filter(({ values }) => !values.site && !values.rising)
+      .map(({ values }) => ({ ...values.tile, tier: values.house.tier, residents: values.house.residents }))
     townsfolk.folk.step(services.clock.deltaSeconds * services.shown.scene.pace, homes, resources.grid.get())
   }
 )

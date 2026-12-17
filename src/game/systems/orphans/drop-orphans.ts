@@ -1,3 +1,4 @@
+import { Command } from "@typeonce/ritmo"
 import { Field, Game, Route, FieldOf, WalkerOf } from "../../schema.ts"
 
 export const DropOrphans = Game.System(
@@ -11,7 +12,7 @@ export const DropOrphans = Game.System(
       walkers: Game.System.readRelationFailures(WalkerOf),
       fields: Game.System.readRelationFailures(FieldOf)
     },
-    commands: Game.System.commands(Game.System.despawns(Route, Field))
+    commands: Command.allow(Command.despawns(Route, Field))
   },
   ({ queries, relationFailures, commands }) => {
     for (const failure of relationFailures.walkers.all()) {

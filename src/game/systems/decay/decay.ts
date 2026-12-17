@@ -1,3 +1,4 @@
+import { Command } from "@typeonce/ritmo"
 import { spoilExpectation } from "../../rules/decay.ts"
 import * as Random from "@typeonce/ritmo/Random"
 import { ruinDraft } from "../../world/archetypes.ts"
@@ -5,7 +6,7 @@ import { foods, goodIds, stepsOf } from "../../content/index.ts"
 import { placeName } from "../../world/places.ts"
 import { Ruin } from "../../schema.ts"
 import { Building, Burning, Charter, Chronicle, Condition, Game, Rules, House, Inventory, Pantry, Recipe, Rising, Rng, Site, Staff, Tile, Time } from "../../schema.ts"
-import { elapsed, write } from "../shared.ts"
+import { byId, elapsed, write } from "../shared.ts"
 
 /** The pantry warns of rotting food at most this often. */
 const ROT_WARNING = stepsOf(5 * 60)
@@ -31,7 +32,7 @@ export const Decay = Game.System(
       chronicle: Game.System.writeResource(Chronicle)
     },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.spawns(Ruin), Game.System.despawns(Condition))
+    commands: Command.allow(Command.spawns(Ruin), Command.despawns(Condition))
   },
   ({ queries, resources, commands, services }) => {
     const rules = services.rules
@@ -42,18 +43,17 @@ export const Decay = Game.System(
 
     // Wear: a point every `wear.every` steps; at nothing it falls down.
     if (tick % wear.every === 0) {
-      const landmark = queries.landmarks.data
-      const landmarks = queries.landmarks.each().map((entity) => ({ kind: landmark.building.get(entity).kind, ...landmark.tile.get(entity) }))
-      const worn = queries.worn.data
-      for (const entity of queries.worn.each()) {
-        const value = worn.condition.get(entity).value - 1
+      const landmarks = byId(queries.landmarks.each()).map(({ batch, i }) => ({ kind: batch.building[i]!.kind, ...batch.tile[i]! }))
+      // In the order they were built: the ruins are spawned, and the chronicle told, in that order.
+      for (const { batch, i } of byId(queries.worn.each())) {
+        const value = batch.condition[i]!.value - 1
         if (value > 0) {
-          worn.condition.set(entity, { value })
+          batch.condition[i] = { value }
           continue
         }
-        const tile = worn.tile.get(entity)
-        const b = worn.building.get(entity)
-        commands.despawn(entity)
+        const tile = batch.tile[i]!
+        const b = batch.building?.[i]
+        commands.despawn(batch.entities[i]!)
         commands.spawn(ruinDraft(tile, "collapsed"))
         write(
           resources.chronicle,
@@ -69,10 +69,10 @@ export const Decay = Game.System(
     if (tick % SPOIL_TICKS === 0) {
       const random = Random.draw(resources.rng)
       let rotted = 0
-      const { data } = queries.shelves
-      for (const entity of queries.shelves.each()) {
-        const inv = data.inventory.get(entity)
-        const keeps = kinds[data.building.get(entity)?.kind ?? "townhall"].keeps ?? 1
+      // In the order they were built: each shelf draws from the same random stream.
+      for (const { batch, i } of byId(queries.shelves.each())) {
+        const inv = batch.inventory[i]!
+        const keeps = kinds[batch.building?.[i]!.kind ?? "townhall"].keeps ?? 1
         let stock = inv.stock
         for (const g of goodIds) {
           const life = spoils[g]
@@ -83,7 +83,7 @@ export const Decay = Game.System(
           stock = { ...stock, [g]: stock[g] - lose }
           rotted += lose
         }
-        if (stock !== inv.stock) data.inventory.set(entity, { ...inv, stock })
+        if (stock !== inv.stock) batch.inventory[i] = { ...inv, stock }
       }
       if (rotted > 0) resources.pantry.update((p) => ({ ...p, rotted: p.rotted + rotted }))
     }
@@ -95,10 +95,9 @@ export const Decay = Game.System(
       if (warn) {
         // What the town could make of food a minute with the crews it has, against what it ate: rot is the difference, not a want of granaries.
         let made = 0
-        const { data } = queries.makers
-        for (const entity of queries.makers.each()) {
-          const r = data.recipe.get(entity)
-          if (data.staff.get(entity).assigned > 0 && (foods as ReadonlyArray<string>).includes(r.output)) made += (r.batch * 3600) / r.period
+        for (const { batch, i } of byId(queries.makers.each())) {
+          const r = batch.recipe[i]!
+          if (batch.staff[i]!.assigned > 0 && (foods as ReadonlyArray<string>).includes(r.output)) made += (r.batch * 3600) / r.period
         }
         write(resources.chronicle, t, { _tag: "rotted", rotted: p.rotted, made: made > p.eaten * 1.5 ? Math.round(made) : null, eaten: p.eaten }, true)
       }

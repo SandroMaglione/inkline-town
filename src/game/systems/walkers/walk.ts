@@ -1,3 +1,4 @@
+import { Command } from "@typeonce/ritmo"
 import { transport } from "../../rules/config.ts"
 import { isRoad, key } from "../../world/grid.ts"
 import { Game, Rules, Grid, Rescue, Route, Time } from "../../schema.ts"
@@ -20,30 +21,30 @@ export const Walk = Game.System(
     queries: { walkers: Game.Query({ selection: { route: Game.Query.write(Route), rescue: Game.Query.optional(Rescue) } }) },
     resources: { grid: Game.System.readResource(Grid), time: Game.System.readResource(Time) },
     services: { rules: Game.System.service(Rules) },
-    commands: Game.System.commands(Game.System.despawns(Route))
+    commands: Command.allow(Command.despawns(Route))
   },
   ({ queries, resources, commands, services }) => {
     const grid = resources.grid.get()
     const tick = resources.time.get().step
     const quicker = services.rules.pavedPace - 1
-    const { data } = queries.walkers
-    for (const entity of queries.walkers.each()) {
-      const route = data.route.get(entity)
+    for (const { count, entities, route: routes, rescue: rescues } of queries.walkers.each())
+    for (let i = 0; i < count; i++) {
+      const route = routes[i]!
       const last = route.cells.length - 1
       if (route.index >= last) continue
       const next = route.cells[route.index + 1]!
       if (!isRoad(grid, next.x, next.y)) {
-        commands.despawn(entity)
+        commands.despawn(entities[i]!)
         continue
       }
-      const rescue = data.rescue.get(entity)
+      const rescue = rescues?.[i]
       const running = rescue !== undefined && !rescue.back
       const paved = !running && quicker > 0 && (grid.paved?.has(key(next.x, next.y)) ?? false) && paced(quicker, tick)
       const step = route.step + (running ? RUN : WALK) + (paved ? 1 : 0)
-      if (step < CELL_STEPS) data.route.set(entity, { ...route, step })
+      if (step < CELL_STEPS) routes[i] = { ...route, step }
       else {
         const index = route.index + 1
-        data.route.set(entity, { ...route, index, step: index >= last ? 0 : step - CELL_STEPS })
+        routes[i] = { ...route, index, step: index >= last ? 0 : step - CELL_STEPS }
       }
     }
   }
