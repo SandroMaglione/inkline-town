@@ -34,7 +34,8 @@ const languages = {
   fr: { name: "Français", load: () => import("./fr/index.ts").then((module) => module.fr) },
   de: { name: "Deutsch", load: () => import("./de/index.ts").then((module) => module.de) },
   ja: { name: "日本語", load: () => import("./ja/index.ts").then((module) => module.ja) },
-  zh: { name: "简体中文", load: () => import("./zh/index.ts").then((module) => module.zh) }
+  zh: { name: "简体中文", load: () => import("./zh/index.ts").then((module) => module.zh) },
+  vi: { name: "Tiếng Việt", load: () => import("./vi/index.ts").then((module) => module.vi) }
 } satisfies Record<string, Language>
 
 export type Locale = keyof typeof languages
