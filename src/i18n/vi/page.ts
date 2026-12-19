@@ -297,7 +297,7 @@ export const page = {
       keepTitle: "Lượng hàng tối thiểu thị trấn giữ lại: chỉ bán phần vượt mức này và chỉ mua cho đủ mức này",
       keepNote: "mỗi loại hàng: chỉ bán khi vượt mức này, chỉ mua tới mức này",
       deal: (good: GoodId): string => `Kéo sang trái để bán ${goods[good].word}, sang phải để mua. Kéo càng xa, mỗi chuyến giao dịch càng nhiều. Bấm đúp để ngừng giao dịch.`,
-      none: "không giao dịch",
+      none: "dừng mua bán",
       sell: (most: number): string => `bán ≤${most}/phút`,
       buy: (most: number): string => `mua ≤${most}/phút`,
       price: (coins: number, percent: number | null): string => `${grouping(coins)} xu${percent === null ? "" : ` (${percent}%)`}`,
